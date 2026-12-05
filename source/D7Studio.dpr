@@ -295,6 +295,8 @@ uses
   SdOtaDebug in 'ide\SdOtaDebug.pas',
   SdOtaDesktop in 'ide\SdOtaDesktop.pas',
   SdOtaPalette in 'ide\SdOtaPalette.pas',
+  SdPaletteEngine in 'ide\SdPaletteEngine.pas',
+  SdPaletteBar in 'ide\SdPaletteBar.pas',
   SdOtaViews in 'ide\SdOtaViews.pas',
   SdOtaToDo in 'ide\SdOtaToDo.pas',
   SdOtaCodeInsight in 'ide\SdOtaCodeInsight.pas',

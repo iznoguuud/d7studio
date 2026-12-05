@@ -11,6 +11,26 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.7.1.0]
+
+### Added
+
+- **Form designer**
+  - Palette bar: a second bar above the form in the Design view - the category's name, which drops the list of the
+    categories (your favourites, then the palette's pages) as the Components view's header does, then the category's components: drag one onto the form, click it and then the form, or
+    double-click it into the selected container; arrows and the wheel scroll it. It shares the favourites and the
+    usage of the Components view: what it adds counts in the view's *Last Used First* and *Most Used First*. Its
+    right-click menu adds the component or makes it a favourite, switches the category, hides the bar, configures the
+    palette and opens its options; *Tools ▸ Environment Options ▸ Designer ▸ Show palette bar* shows or hides it.
+
+### Changed
+
+- **IDE**
+  - Default Layout: the Components view is a tab beside the Object Inspector; the Project Manager's group (with the
+    Resources view) is hidden at the right edge as tabs, like the bottom views, and slides out when chosen; the Object
+    Inspector gets more of the left area. New installations and *Reset Layout* get it; saved desktops keep theirs.
+  - Docking: an edge strip leaves a gap between the tabs of two hidden groups.
+
 ## [1.7.0.0]
 
 ### Added
@@ -1295,7 +1315,8 @@ The first release.
   - Updates in place, keeping the settings.
   - Installs Microsoft's WinHelp viewer for Delphi 7's help.
 
-[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.7.0.0...HEAD
+[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.7.1.0...HEAD
+[1.7.1.0]: https://github.com/iznoguuud/d7studio/compare/v1.7.0.0...v1.7.1.0
 [1.7.0.0]: https://github.com/iznoguuud/d7studio/compare/v1.6.6.2...v1.7.0.0
 [1.6.6.2]: https://github.com/iznoguuud/d7studio/compare/v1.6.6.1...v1.6.6.2
 [1.6.6.1]: https://github.com/iznoguuud/d7studio/compare/v1.6.6.0...v1.6.6.1

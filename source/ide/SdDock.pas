@@ -351,6 +351,7 @@ type
     procedure Choose(Index: Integer); override;
     procedure MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer); override;
     procedure MouseMove(Shift: TShiftState; X, Y: Integer); override;
+    function TabGapBefore(Index: Integer): Boolean; override;
   public
     procedure Changed;
     { the panel whose tab the pointer is on now; nil: none, also where another window covers the
@@ -1380,6 +1381,12 @@ begin
     TabIndex := -1;
     PopupMenu := nil;
   end;
+end;
+
+{ a gap where the next hidden group's tabs begin: groups read as groups, as Visual Studio's edge strips show them }
+function TSdDockAutoTabs.TabGapBefore(Index: Integer): Boolean;
+begin
+  Result := (Index > 0) and (TabPanel(Index).FGroup <> TabPanel(Index - 1).FGroup);
 end;
 
 { a click (either button: the right one for the menu that follows) slides the view out - also

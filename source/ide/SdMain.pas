@@ -27,7 +27,7 @@ uses
   SdRunParamsDlg, SdProjOptionsFrame, ImgList, SdEditorOptions, SdDebuggerOptions, SdCodeTemplates,
   SdCustomizeDlg, SdKeymaps, SdCpuView, SdDebugInspector, SdWatchViewFrame, SdTodo, SdAddTodoDlg, SdNewCompDlg, SdPackageViewFrame,
   SdPackageAddDlg, SdNavHistory, SdOptionsDlg, SdOtaCore, SdMessageView, SdResourceViewFrame, SdResources,
-  SdResImage, SdResPage, SdOtaPalette, SdOtaViews, SdOtaToDo, SdNavBar, SdPageBar, SdZoom, SdHistory,
+  SdResImage, SdResPage, SdOtaPalette, SdPaletteEngine, SdPaletteBar, SdOtaViews, SdOtaToDo, SdNavBar, SdPageBar, SdZoom, SdHistory,
   SdHistoryFrame, SdUpdate, SdRefactor, SdRefactorGen, SdRefactorClean, SdRefactorMove, SdRefactorView, SdMetrics, SdMetricsView, SdProfile, SdProfSampler, SdProfilerView, SdTests, SdTestView, SdTestExplorer, SdDataTools, SdUpdater, SdDesktops, SdResTools, SdPackageTools, SdRefactorTools, SdFormTools, SdStructTools, SdRunTools, SdNewTestDlg, SdCoverage, SdDbgLeaks, SdLeaksView, SdProcStats, SdDiagView, SdCallHierarchyFrame, SdTypeHierarchyFrame, SdTypeHierarchy,
   SdRefactorDlg, SdRefactorListDlg, SdChangeParamsDlg, SdMacros, SdMacrosView, SdBookmarksView, SdMacroPlayDlg, SdFileExplorer, SdDataExplorer, SdDataDrivers, SdDataDrop, SdQueryResults, SdSqlScript, SdRichView, SdInsight, SdCodeLens, SdUnitIndex, SdQuickFix, SdSpell,
   SdUnitGraph, SdDiagram, SdCaptionBox, SdHash;
@@ -136,6 +136,7 @@ type
     function SqlCompletions(Page: TEditorPage; List: TCIItemList; var Start: Integer): Boolean; override;
     function MinimapBar: TWinControl; override;
     function UndoBar: TWinControl; override;
+    function PaletteBar: TWinControl; override;
     function ViewTabsMenu: TPopupMenu; override;
     function ViewTabsAtRight: Boolean; override;
     procedure HistoryViewMade(View: TSdHistoryView); override;
@@ -313,6 +314,10 @@ type
     EditBackCommand: TAction;
     EditLockControlsCommand: TAction;
     aHideNonVisual: TAction;
+    aPaletteAdd: TAction;
+    aPaletteFavourite: TAction;
+    aPaletteHide: TAction;
+    aPaletteProperties: TAction;
     SearchFindCommand: TAction;
     SearchFileFindCommand: TAction;
     aReplaceInFiles: TAction;
@@ -863,6 +868,16 @@ type
     selFormatSource: TMenuItem;
     FlipChildrenAllItem: TMenuItem;
     FlipChildrenSelectedItem: TMenuItem;
+    PaletteBarPopup: TPopupMenu;
+    pbAdd: TMenuItem;
+    pbFavourite: TMenuItem;
+    pbSep1: TMenuItem;
+    pbCategory: TMenuItem;
+    pbSep2: TMenuItem;
+    pbHide: TMenuItem;
+    pbSep3: TMenuItem;
+    pbConfigure: TMenuItem;
+    pbProperties: TMenuItem;
     miProcess: TMenuItem;
     ToolbarsPopup: TPopupMenu;
     miPopTbCustomize: TMenuItem;
@@ -1344,6 +1359,9 @@ type
     procedure ActMacroMenu(Sender: TObject);
     procedure ActZoom(Sender: TObject);
     procedure ActDesign(Sender: TObject);
+    { the palette bar's menu: Add to Form, the favourites, its categories, Hide Palette Bar, Properties }
+    procedure ActPaletteBar(Sender: TObject);
+    procedure PaletteBarPopupPopup(Sender: TObject);
     procedure ActSearch(Sender: TObject);
     procedure ActView(Sender: TObject);
     { a .sql page's Run Statement and Run Script; its connection chosen on the SQL bar }
@@ -1403,7 +1421,9 @@ type
 
     FVerbDesigner: TFormDesigner; // the designer a right click opens DesignPopup for (DesignPopupPopup)
     { what is not in the .dfm: the controls of D7 Studio's own }
+    FPalette: TSdPaletteEngine; // the palette's categories, favourites, usage, adding, drag and tool (SdPaletteEngine)
     FCompBar: TSdComponentBar; // the Components view (it replaced the component palette)
+    FPaletteBar: TSdPaletteBar; // the design view's palette bar, lent to the page shown (SdPaletteBar)
     FIdePalette: TSdIdePalette; // Delphi's palette for experts: hidden (SdOtaPalette)
     FExpertViews: TSdExpertViews; // the experts' dockable windows as views (SdOtaViews)
     FExpertsLoaded: Boolean; // the experts of the start have loaded (ExpertsLoaded)
@@ -2041,12 +2061,12 @@ type
     procedure DesContextMenu(D: TFormDesigner; const ScreenPt: TPoint);
     procedure DropVerbs;
     procedure DesVerbExecute(Sender: TObject);
-    procedure CompBarAdd(Sender: TObject; Cls: TComponentClass; var Done: Boolean);
-    procedure CompBarCanAdd(Sender: TObject; var Allowed: Boolean);
+    procedure PaletteAdd(Sender: TObject; Item: TPaletteItem; After: Boolean; var Done: Boolean);
+    procedure PaletteCanAdd(Sender: TObject; var Allowed: Boolean);
     procedure CompBarStatus(Sender: TObject);
     procedure CompBarToolBar(Sender: TObject);
-    procedure CompBarCanDrop(Sender: TObject; const ScreenPt: TPoint; var Accept: Boolean);
-    procedure CompBarDrop(Sender: TObject; Cls: TComponentClass; const ScreenPt: TPoint; var Done: Boolean);
+    procedure PaletteCanDrop(Sender: TObject; const ScreenPt: TPoint; var Accept: Boolean);
+    procedure PaletteDrop(Sender: TObject; Item: TPaletteItem; const ScreenPt: TPoint; var Done: Boolean);
     function PaletteToolClick(Designer: TFormDesigner; const ScreenPt: TPoint; Shift: TShiftState): Boolean;
     procedure StructGotoLine(Sender: TObject; Line, Col: Integer);
     procedure StructAddItem;
@@ -3614,6 +3634,12 @@ begin
   Result := FMain.UndoBar;
 end;
 
+{ none while Environment Options | Designer | Show palette bar is off: the design view's second bar hidden }
+function TMainServices.PaletteBar: TWinControl;
+begin
+  if DesignEnv.ShowPaletteBar then Result := FMain.FPaletteBar else Result := nil;
+end;
+
 function TMainServices.ViewTabsMenu: TPopupMenu;
 begin
   Result := FMain.ViewTabsPopup;
@@ -4262,7 +4288,7 @@ begin
   FProjView.pmProjG11.Action := ProjectBuildAllCommand;
   { the left area as RAD Studio's Structure view: the Code Explorer and the Object TreeView, tabs
     of one group above the Object Inspector }
-  FObjTreePanel := FDock.AddPanel(FObjTree, 'ObjectTreeView', 'Object TreeView', FLeftArea, 320); // as high as the Project Manager's group
+  FObjTreePanel := FDock.AddPanel(FObjTree, 'ObjectTreeView', 'Object TreeView', FLeftArea, 275); // the Object Inspector below it the taller
   FObjTreePanel.FocusControl := FObjTree.Tree;
   FCodeExpPanel := FDock.AddTab(FCodeExp, 'CodeExplorer', 'Code Explorer', FObjTreePanel);
   FCodeExpPanel.FocusControl := FCodeExp.Tree;
@@ -4270,7 +4296,7 @@ begin
   { an arrangement saved with the Structure view of before: the Object TreeView in its place }
   FObjTreePanel.FormerName := 'Structure';
   FInspPanel := FDock.AddPanel(FInspector, 'ObjectInspector', 'Object Inspector', FLeftArea);
-  { the right area as RAD Studio's: Project Manager's group above the Components view }
+  { the right area: the Project Manager's group }
   FProjPanel := FDock.AddPanel(FProjView, 'ProjectManager', 'Project Manager', FRightArea, 320);
   FProjPanel.ToolBar := FProjView.Bar;
   FProjPanel.TabText := 'Project';
@@ -4296,19 +4322,29 @@ begin
   FData := TSdDataTools.Create(Self, FDock, FProjPanel);
   { files dropped on the Project Manager: into the active project }
   AcceptFileDrops(FProjView.Tree, ProjFilesDropped);
+  { the palette engine of every face of the palette, made before them: they go first }
+  FPalette := TSdPaletteEngine.Create(Self);
+  FPalette.OnCanAdd := PaletteCanAdd;
+  FPalette.OnAdd := PaletteAdd;
+  FPalette.OnCanDrop := PaletteCanDrop;
+  FPalette.OnDrop := PaletteDrop;
+  FPalette.Used.CommaText := Settings.ReadString(CompSection, 'Used', '');
+  FPalette.Favourites.CommaText := Settings.ReadString(CompSection, 'Favourites', '');
   { the Components view (after Component Bar) in place of Delphi's component palette }
   FCompBar := TSdComponentBar.Create(Self);
+  FCompBar.Engine := FPalette;
   WireViewMenu(FCompBar.CompPopup, FCompBar.MenuActions, ActViewMenu);
   FCompBar.pmComp5.Action := ComponentPaletteCommand;
-  FCompBar.OnCanAdd := CompBarCanAdd;
-  FCompBar.OnAdd := CompBarAdd;
   FCompBar.OnChoose := ViewDblClick;
-  FCompBar.OnCanDrop := CompBarCanDrop;
-  FCompBar.OnDrop := CompBarDrop;
+  { the design view's palette bar: a category's components to drag onto the form, on the page's second bar }
+  FPaletteBar := TSdPaletteBar.Create(Self, FPalette);
+  FPaletteBar.Visible := False;
+  FPaletteBar.Category := Settings.ReadString(CompSection, 'PaletteBarCategory', '');
+  FPaletteBar.PopupMenu := PaletteBarPopup;
   { Delphi's palette as experts reach it (AppBuilder's TabControl and Palette): hidden, filled
     with the palette the Components view shows; a tool an expert chooses there is placed by the
     next click on the designed form }
-  FIdePalette := TSdIdePalette.Create(Self);
+  FIdePalette := TSdIdePalette.Create(Self, FPalette);
   { the experts' dockable windows (designide's TDockableForm) become views of the dock: floating
     when first shown, docked as the user docks them; an expert that shows its window or brings it
     to the front gives its view the keyboard, as a View command does }
@@ -4316,7 +4352,8 @@ begin
   ExpertFormHook := FExpertViews.Adopt;
   ExpertDropHook := FExpertViews.DropModule;
   PaletteToolHook := PaletteToolClick;
-  FCompPanel := FDock.AddPanel(FCompBar, 'Components', 'Components', FRightArea);
+  { the Components view a tab of the Object Inspector's group, after it, at the left }
+  FCompPanel := FDock.AddTab(FCompBar, 'Components', 'Components', FInspPanel);
   { a click on their captions focuses the grid and the list (not the first box of the view) }
   FInspPanel.FocusControl := FInspector.Grid;
   FCompPanel.FocusControl := FCompBar.List;
@@ -4328,8 +4365,6 @@ begin
   FCompBar.OnStatusChange := CompBarStatus;
   CompBarStatus(FCompBar);
   ApplyCompBarOptions;
-  FCompBar.Used.CommaText := Settings.ReadString(CompSection, 'Used', '');
-  FCompBar.Favourites.CommaText := Settings.ReadString(CompSection, 'Favourites', '');
   FInspector.Grid.Split := Settings.ReadInteger('Layout', 'InspectorSplit', FInspector.Grid.SplitWanted);
   { its View and Arrange, under the names of Delphi's desktop }
   FInspector.Grid.HiddenCategories := Settings.ReadString(InspSection, 'HiddenCategories', '');
@@ -4534,8 +4569,8 @@ begin
   FData.MakeMessages(FMsgView);
   { Delphi's package editors: one view for each open package, the first made now for the arrangement to place }
   FPkgs.MakeViews;
-  { the Resources view: a tab of Project Manager's group, hidden until
-    View | Project Windows | Resources; its status line shows the chosen resource or the file }
+  { the Resources view: a tab of Project Manager's group (View | Project Windows | Resources); its status line shows
+    the chosen resource or the file }
   FRes.MakeView(FDock, FProjPanel);
   FDiagramForeign := Settings.ReadBool('Layout', 'DiagramDelphiUnits', True);
   { the pages' views' tabs (their strip's menu) and the file tabs in rows (the file tabs' menu) }
@@ -4543,7 +4578,9 @@ begin
   aViewTabsLeft.Checked := not FViewTabsRight;
   aViewTabsRight.Checked := FViewTabsRight;
   aMultiLineTabs.Checked := EditorOptions.MultiLineTabs;
-  FDock.HidePanel(FRes.Panel);
+  { the Resources view shown in its group, the Project Manager in front }
+  FDock.ShowPanel(FRes.Panel);
+  FDock.ShowPanel(FProjPanel);
   for I := 0 to High(FMachinePanels) do
     FDock.HidePanel(FMachinePanels[I]);
   FDock.OnPanelShow := DockPanelShow;
@@ -4597,6 +4634,9 @@ begin
   FDock.ShowPanel(FBottomPanels[BT_MESSAGES]);
   { ... and unpinned: its tabs at the dock's bottom edge, the group sliding out when a compile or a search shows it }
   FDock.SetAutoHide(FBottomPanels[BT_MESSAGES].Group, True);
+  { the right area's group unpinned too - the Project Manager's: its tabs at the right edge, sliding out when one is
+    chosen; the file area takes the width }
+  FDock.SetAutoHide(FProjPanel.Group, True);
   { D7 Studio's own layout, before a saved one replaces it: the Desktops dialog's Reset Layout and the Default Layout
     desktop; beside it the Debug Layout desktop's, made from it, and then the own layout again }
   FDesktops.MakePresets;
@@ -6136,7 +6176,7 @@ begin
     if MessageBox(Handle, 'Reset the usage statistics of the components?', AppTitle,
       MB_YESNO or MB_ICONQUESTION) = IDYES then
     begin
-      FCompBar.ResetUsage;
+      FPalette.ResetUsage;
       Settings.WriteString(CompSection, 'Used', '');
     end;
   end
@@ -6467,6 +6507,8 @@ begin
   begin
     { Preferences | User interface: the desktops on the title bar or on the tool row, at once }
     FDesktops.ShowPlace;
+    { Designer | Show palette bar: the page shown's second bar, at once }
+    ArrangePageBar(ActiveDoc);
     ApplyEditorOptions;
     FMetricsView.SettingsChanged(EnvOptions.Metrics);
     FDebug.LogFontChanged;
@@ -7651,7 +7693,10 @@ begin
     { the page bar of the page shown (its items in its client coordinates); the zoom bar shown and
       the zoom of the view shown (- none) }
     if ActiveDoc is TEditorPage then
-      L.Add('pagebar=' + TEditorPage(ActiveDoc).PageBar.TestText)
+    begin
+      L.Add('pagebar=' + TEditorPage(ActiveDoc).PageBar.TestText);
+      L.Add('secondbar=' + TEditorPage(ActiveDoc).SecondBar.TestText);
+    end
     else if ActiveDoc is TSdResPage then
       L.Add('pagebar=' + TSdResPage(ActiveDoc).PageBar.TestText)
     else
@@ -7713,6 +7758,8 @@ begin
     { the hidden palette experts drive (SdOtaPalette): its pages, the page shown, its tools, the
       tool chosen }
     L.Add('palette=' + FIdePalette.DebugText);
+    { the design view's palette bar: category|items|first|shown|tool }
+    L.Add('palettebar=' + FPaletteBar.DebugText);
     { the experts' windows as views: name:form class,shown,floating }
     L.Add('expertviews=' + FExpertViews.DebugText);
     { the Open Tools API: wizards, menu items, DLL experts, key bindings, IDE notifiers, the
@@ -7923,6 +7970,7 @@ begin
       OptFlag('ShowPositioner', ShowPositioner),
       OptFlag('PositionerSnap', PositionerSnap),
       OptFlag('NoParentBackground', NoParentBackground),
+      OptFlag('ShowPaletteBar', ShowPaletteBar),
       OptInt('GridX', GridX),
       OptInt('GridY', GridY),
       OptFlag('SnapLines', SnapLines),
@@ -8056,8 +8104,9 @@ begin
     FTodo.Save(Settings);
   FFileExp.Save(Settings);
   FData.Save(Settings);
-  Settings.WriteString(CompSection, 'Used', FCompBar.Used.CommaText);
-  Settings.WriteString(CompSection, 'Favourites', FCompBar.Favourites.CommaText);
+  Settings.WriteString(CompSection, 'Used', FPalette.Used.CommaText);
+  Settings.WriteString(CompSection, 'Favourites', FPalette.Favourites.CommaText);
+  Settings.WriteString(CompSection, 'PaletteBarCategory', FPaletteBar.Category);
   SaveEditorOptions(Settings);
   SaveDebuggerOptions(Settings);
   SaveFormatterOptions(Settings);
@@ -12336,13 +12385,11 @@ end;
 { a package was installed or removed, or the palette arranged again (Environment Options) }
 procedure TAppBuilder.HostPaletteChanged(Sender: TObject);
 begin
-  if FClosing or (FCompBar = nil) then
+  if FClosing or (FPalette = nil) then
     Exit;
-  { the Components view keeps items, no pages: packages loaded in a batch reach it once, at its end }
-  if not DesignHost.PaletteUpdating then
-    FCompBar.Reload;
-  if FIdePalette <> nil then
-    FIdePalette.Reload;
+  { the palette's faces: the hidden palette at every change (it keeps pages), the Components view and the palette
+    bar once a batch of packages is over (they keep items) - the engine's pcPages and pcPalette }
+  FPalette.PaletteChanged;
   { a package installed after the start: the tool bar's buttons of its experts' actions }
   if FExpertsLoaded and not DesignHost.PaletteUpdating then
     FillMainBar;
@@ -16947,36 +16994,34 @@ begin
 end;
 
 { Add to Form can add: a form is being designed }
-procedure TAppBuilder.CompBarCanAdd(Sender: TObject; var Allowed: Boolean);
+procedure TAppBuilder.PaletteCanAdd(Sender: TObject; var Allowed: Boolean);
 begin
   Allowed := ActiveDesigner <> nil;
 end;
 
-{ the Components view: Enter or a double click adds the component (PlaceComponent), a drag
-  onto the form drops it at the point }
-procedure TAppBuilder.CompBarAdd(Sender: TObject; Cls: TComponentClass; var Done: Boolean);
-var
-  It: TPaletteItem;
+{ the palette's faces (the Components view's Enter or double click, the palette bar's double click): the item
+  added to the designed form (PlaceComponent) }
+procedure TAppBuilder.PaletteAdd(Sender: TObject; Item: TPaletteItem; After: Boolean; var Done: Boolean);
 begin
   Done := ActiveDesigner <> nil;
-  It := FCompBar.SelectedItem;
   { the Frames tool: a frame of the project, in the selected container }
-  if (It <> nil) and It.IsFrames then
+  if Item.IsFrames then
   begin
     Done := InsertFrame(ActiveDesigner, False, Point(0, 0));
     Exit;
   end;
   { a component template: its components, in the selected container }
-  if (It <> nil) and (It.Template <> '') then
+  if Item.Template <> '' then
   begin
     if Done then
-      ActiveDesigner.PasteText(ShiftTemplateText(It.Template, 8, 8));
+      ActiveDesigner.PasteText(ShiftTemplateText(Item.Template, 8, 8));
     Exit;
   end;
-  PlaceComponent(Cls, FCompBar.AddingAfter);
+  PlaceComponent(Item.ComponentClass, After);
 end;
 
-procedure TAppBuilder.CompBarCanDrop(Sender: TObject; const ScreenPt: TPoint; var Accept: Boolean);
+{ a drag from a face of the palette onto the form: the form under the point takes it }
+procedure TAppBuilder.PaletteCanDrop(Sender: TObject; const ScreenPt: TPoint; var Accept: Boolean);
 begin
   Accept := DesignDropAllowed(ScreenPt);
 end;
@@ -17028,42 +17073,28 @@ begin
     Result := D.DropText(Text, ScreenPt);
 end;
 
-procedure TAppBuilder.CompBarDrop(Sender: TObject; Cls: TComponentClass; const ScreenPt: TPoint; var Done: Boolean);
+{ a face of the palette dropped an item on the designed form at ScreenPt (a drag, the tool's click): a frame of the
+  project (the Frames tool), a component template's components, or the component }
+procedure TAppBuilder.PaletteDrop(Sender: TObject; Item: TPaletteItem; const ScreenPt: TPoint; var Done: Boolean);
 var
-  It: TPaletteItem;
+  D: TFormDesigner;
 begin
-  It := FCompBar.DragItem;
-  if (It <> nil) and It.IsFrames then
-    Done := InsertFrame(ActiveDesigner, True, ScreenPt)
-  else if (It <> nil) and (It.Template <> '') then
-    Done := (ActiveDesigner <> nil) and ActiveDesigner.DropText(It.Template, ScreenPt)
+  D := ActiveDesigner;
+  if Item.IsFrames then
+    Done := InsertFrame(D, True, ScreenPt)
+  else if Item.Template <> '' then
+    Done := (D <> nil) and D.DropText(Item.Template, ScreenPt)
   else
-    Done := (ActiveDesigner <> nil) and ActiveDesigner.DropComponent(Cls, ScreenPt);
+    Done := (D <> nil) and D.DropComponent(Item.ComponentClass, ScreenPt);
 end;
 
-{ a left click on the designed form while a tool is chosen on the hidden palette (an expert chose
-  it, SdOtaPalette): the tool goes there, as Delphi's palette places it; then the selector is down
-  again, unless Shift is held }
+{ a left click on the designed form while a tool is chosen - the engine's: on the palette bar, or on the hidden
+  palette by an expert (SdOtaPalette) -: the tool goes there, as Delphi's palette places it; then the selector is
+  down again, unless Shift is held }
 function TAppBuilder.PaletteToolClick(Designer: TFormDesigner; const ScreenPt: TPoint;
   Shift: TShiftState): Boolean;
-var
-  It: TPaletteItem;
 begin
-  Result := False;
-  if FIdePalette = nil then
-    Exit;
-  It := FIdePalette.SelectedItem;
-  if It = nil then
-    Exit;
-  Result := True;
-  if It.IsFrames then
-    InsertFrame(Designer, True, ScreenPt)
-  else if It.Template <> '' then
-    Designer.DropText(It.Template, ScreenPt)
-  else
-    Designer.DropComponent(It.ComponentClass, ScreenPt);
-  if not(ssShift in Shift) then
-    FIdePalette.ClearSelection;
+  Result := (FPalette <> nil) and FPalette.DropTool(ScreenPt, ssShift in Shift);
 end;
 
 { a component on the form being designed, inside the selected container (Enter or a double
@@ -19116,6 +19147,43 @@ begin
     EditTabOrder(D)
   else if Sender = EditCreationOrderCommand then
     EditCreationOrder(D);
+end;
+
+{ the palette bar's menu: the commands of the button it opened on (FPaletteBar.MenuItem), the bar hidden - Environment
+  Options | Designer | Show palette bar off, kept with the designer's options -, its options }
+procedure TAppBuilder.ActPaletteBar(Sender: TObject);
+begin
+  if Sender = aPaletteAdd then
+    FPalette.Add(FPaletteBar.MenuItem)
+  else if Sender = aPaletteFavourite then
+    FPalette.ToggleFavourite(FPaletteBar.MenuItem)
+  else if Sender = aPaletteHide then
+  begin
+    DesignEnv.ShowPaletteBar := False;
+    ArrangePageBar(ActiveDoc);
+  end
+  else if Sender = aPaletteProperties then
+    ShowOptions(osEnvironment, EnvOptionsDesignerPage);
+end;
+
+{ the menu opens: the button's commands named for its component and enabled with one (Add to Form while a form is
+  designed); Category the bar's categories, the one shown checked }
+procedure TAppBuilder.PaletteBarPopupPopup(Sender: TObject);
+var
+  It: TPaletteItem;
+  I: Integer;
+  A: TAction;
+begin
+  It := FPaletteBar.MenuItem;
+  FPalette.PrepareItemActions(It, aPaletteAdd, aPaletteFavourite);
+  pbCategory.Clear;
+  for I := 0 to FPaletteBar.CategoryActions.ActionCount - 1 do
+  begin
+    A := TAction(FPaletteBar.CategoryActions.Actions[I]);
+    A.Checked := SameText(A.Caption, UINoAccel(FPaletteBar.Shown));
+    NewActionItem(pbCategory, A).RadioItem := True;
+  end;
+  pbCategory.Enabled := pbCategory.Count > 0;
 end;
 
 { View as Text / View as Form (Alt+F12, Delphi's): the form of the unit being designed as its

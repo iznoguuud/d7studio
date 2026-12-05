@@ -493,6 +493,14 @@ Delphi 7 has none of them.
   the ten alignments - edges, centers, center in window, space equally - on the bar at the top of the
   design view, each enabled when it applies to the selection. Delphi 7 has the
   alignments in a separate floating Alignment Palette and the others in its menus only.
+- **The palette bar above the form**: in the design view, under the designer's commands, the category's name that
+  drops the list of the categories, as the Components view's header does -
+  your favourites first, then the palette's pages - and the chosen category's components as buttons. Drag one onto the
+  form, click it and then the form (Shift keeps it for several), or double-click it into the selected container; the
+  arrows at its end and the wheel scroll it. It shares the favourites and the usage of the Components view. Right-click
+  it to add the component or make it a favourite, switch the category, hide the bar or open its options
+  (_Tools ▸ Environment Options ▸ Designer ▸ Show palette bar_, on). Delphi 7's palette is a band of tabs above the
+  whole window, whatever the page shows.
 - **Snap lines** (_Tools ▸ Environment Options ▸ Designer ▸ Snap lines_, on): an edge you drag
   snaps to the edges of the other controls, to the usual spacing beside them and to the margin of
   their container, and a line shows it. A control you move also snaps by its text: its caption's or

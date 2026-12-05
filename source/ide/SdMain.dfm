@@ -12846,6 +12846,28 @@ object AppBuilder: TAppBuilder
       ImageIndex = 247
       OnExecute = ActDesign
     end
+    object aPaletteAdd: TAction
+      Caption = '&Add to Form'
+      Hint = 'Add the component to the form'
+      OnExecute = ActPaletteBar
+    end
+    object aPaletteFavourite: TAction
+      Caption = 'Add to &Favourites'
+      Hint = 'Add the component to the favourites, or take it out of them'
+      ImageIndex = 287
+      OnExecute = ActPaletteBar
+    end
+    object aPaletteHide: TAction
+      Caption = '&Hide Palette Bar'
+      Hint = 'Hide the palette bar (Environment Options | Designer shows it again)'
+      OnExecute = ActPaletteBar
+    end
+    object aPaletteProperties: TAction
+      Caption = 'Properties'
+      Hint = 'The palette bar'#39's options'
+      ImageIndex = 16
+      OnExecute = ActPaletteBar
+    end
     object SearchFindCommand: TAction
       Caption = '&Find...'
       Hint = 'Find'
@@ -16257,6 +16279,39 @@ object AppBuilder: TAppBuilder
     end
     object FlipChildrenSelectedItem: TMenuItem
       Action = EditFlipChildrenSelectedCommand
+    end
+  end
+  object PaletteBarPopup: TPopupMenu
+    Images = Icons
+    OnPopup = PaletteBarPopupPopup
+    Left = 648
+    Top = 384
+    object pbAdd: TMenuItem
+      Action = aPaletteAdd
+    end
+    object pbFavourite: TMenuItem
+      Action = aPaletteFavourite
+    end
+    object pbSep1: TMenuItem
+      Caption = '-'
+    end
+    object pbCategory: TMenuItem
+      Caption = '&Category'
+    end
+    object pbSep2: TMenuItem
+      Caption = '-'
+    end
+    object pbHide: TMenuItem
+      Action = aPaletteHide
+    end
+    object pbSep3: TMenuItem
+      Caption = '-'
+    end
+    object pbConfigure: TMenuItem
+      Action = ComponentPaletteCommand
+    end
+    object pbProperties: TMenuItem
+      Action = aPaletteProperties
     end
   end
   object RefactorPopup: TPopupMenu

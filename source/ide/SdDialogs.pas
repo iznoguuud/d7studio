@@ -166,6 +166,7 @@ const
   ProjOptionsVersionPage = 7;
   { pages of Environment Options that commands open directly: the Object Inspector's Properties,
     Component | Configure Palette - indexes of its sheets in their order (Experts is 8) }
+  EnvOptionsDesignerPage = 1;          { the palette bar's Properties }
   EnvOptionsInspectorPage = 2;
   EnvOptionsPalettePage = 3;
   EnvOptionsExplorerPage = 5;

@@ -66,6 +66,7 @@ type
     cbPositionerSnap: TCheckBox;
     cbShowNonVisualComponents: TCheckBox;
     cbNoParentBackground: TCheckBox;
+    cbShowPaletteBar: TCheckBox;
     GridOptions: TGroupBox;
     lbGridSizeX: TLabel;
     lbGridSizeY: TLabel;
@@ -452,6 +453,7 @@ begin
   cbPositionerSnap.Checked := DesignEnv.PositionerSnap;
   SubOptionsClick(nil);
   cbNoParentBackground.Checked := DesignEnv.NoParentBackground;
+  cbShowPaletteBar.Checked := DesignEnv.ShowPaletteBar;
   cbDFMsAsText.Checked := E.NewFormsAsText;
   cbAutoCreateForms.Checked := E.AutoCreateForms;
   { Object Inspector }
@@ -580,6 +582,7 @@ begin
   DesignEnv.ShowPositioner := cbShowFormPositioner.Checked;
   DesignEnv.PositionerSnap := cbPositionerSnap.Checked;
   DesignEnv.NoParentBackground := cbNoParentBackground.Checked;
+  DesignEnv.ShowPaletteBar := cbShowPaletteBar.Checked;
   E.NewFormsAsText := cbDFMsAsText.Checked;
   E.AutoCreateForms := cbAutoCreateForms.Checked;
   E.OIShowInstanceList := cbShowInstanceList.Checked;
