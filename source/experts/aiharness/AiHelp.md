@@ -102,7 +102,7 @@ The model in the status line is the one of the next message. Click it to choose 
 | find_component | Follows a component class to its unit, that unit's source, its package, its palette page and its ancestors | No |
 | find_unit | Finds a unit's source - or its compiled unit - by its name, on the project's search path, the library path, the browsing path and in Delphi's Source | No |
 | open_file | Shows a file at a line in the Code editor | No |
-| edit_file, insert_text | Change text in the editor | Yes |
+| edit_file, insert_text | Change text in the editor, which shows the change | Yes |
 | create_file | Creates a file, optionally added to the project. Not a project or form file: new_project and new_module make those | Yes |
 | save_files | Saves files with unsaved changes; the project's afterSave hooks run for them | Yes |
 | remember | Adds a note to the Notes of the project's AGENTS.md or your own | Yes |
@@ -117,13 +117,14 @@ The model in the status line is the one of the next message. Click it to choose 
 | debug_control | Continues, steps over, traces into, runs to a line, pauses or resets the program | Yes, but pausing |
 | debug_state, debug_breakpoint, debug_evaluate | Where the program stopped, with its call stack and threads; source breakpoints; an expression evaluated | No, but an evaluation that calls code in the program |
 | program_screenshot | A picture of the running program's window, for a model that sees pictures | No |
+| program_input | Gives the running program's window keys, typed text, mouse clicks, drags and the wheel, with waits between them, then takes its picture. The input goes to the program's windows and leaves your mouse and keyboard alone; for a program that reads the keyboard or the mouse directly, it can use them instead, the window brought to the front, and puts the pointer and the window in front back afterwards | Yes, with the debugger's commands |
 | open_project, close_project | Open a project or project group, close the projects | Closing |
 | new_project, new_module | Create a project, form, data module, frame or unit as File\|New does, and save them | Yes |
 | add_project_resource | Gives a project its resource file (the icon and version information) | Yes |
 | remove_from_project, delete_file, rename_file | Take a file out of a project, delete it, rename a unit with its form | Yes |
 | form_list_components, form_get_properties | Read a form's components and properties | No |
 | form_screenshot | A picture of the form in the Form Designer, for a model that sees pictures | No |
-| form_set_property, form_add_component, form_delete_component | Change a form. An event's value is the name of its handler: the Form Designer makes the method in the unit when it has none. A menu item goes into a menu or a menu item, an action into an action list, a field into a dataset; a component's unit goes into the unit's uses clause at once | Yes |
+| form_set_property, form_add_component, form_delete_component | Change a form, shown in the Form Designer. The AI Assistant puts a form's controls on it this way, not in code, unless you ask for code. An event's value is the name of its handler: the Form Designer makes the method in the unit when it has none. A menu item goes into a menu or a menu item, an action into an action list, a field into a dataset; a component's unit goes into the unit's uses clause at once | Yes |
 | get_settings | Reads the project's, the IDE's and the Code editor's options | No |
 | set_project_option | Sets one option of a project | Yes |
 | git_status, git_diff, git_log | Read the Git repository of the project: the changed files, the differences, the commits | No |

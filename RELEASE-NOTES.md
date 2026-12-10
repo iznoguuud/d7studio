@@ -11,6 +11,29 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.9.5.1]
+
+### Added
+
+- **Experts**
+  - AI Assistant: new tool *program_input* - it plays the running program as a user would: keys, typed text, clicks,
+    drags and the mouse wheel, then takes the window's picture. Without touching your mouse and keyboard, or with them
+    for a program that reads them directly.
+
+### Changed
+
+- **Experts**
+  - AI Assistant:
+    - Shows each change where it makes it: the code editor at the changed line, the Form Designer for a form.
+    - Puts a form's controls on the form in the Form Designer rather than creating them in code, unless you ask for
+      code.
+
+### Fixed
+
+- **Experts**
+  - AI Assistant: *form_screenshot* in Delphi 7 and D7 Studio shows the form's buttons, check boxes, combo boxes and
+    edits as the Form Designer does; they were missing from the picture.
+
 ## [1.9.5.0]
 
 ### Added
@@ -1864,7 +1887,8 @@ The first release.
   - Updates in place, keeping the settings.
   - Installs Microsoft's WinHelp viewer for Delphi 7's help.
 
-[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.9.5.0...HEAD
+[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.9.5.1...HEAD
+[1.9.5.1]: https://github.com/iznoguuud/d7studio/compare/v1.9.5.0...v1.9.5.1
 [1.9.5.0]: https://github.com/iznoguuud/d7studio/compare/v1.9.4.2...v1.9.5.0
 [1.9.4.2]: https://github.com/iznoguuud/d7studio/compare/v1.9.4.1...v1.9.4.2
 [1.9.4.1]: https://github.com/iznoguuud/d7studio/compare/v1.9.4.0...v1.9.4.1

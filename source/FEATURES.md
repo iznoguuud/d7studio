@@ -840,7 +840,9 @@ among them, and Delphi 1-3's experts and version control managers. What is new:
   rules of your own for what runs without asking or never and hooks that run your formatter, checks or tests (a
   project's only once you trust its file), calls the project's own tools - command lines with parameters in the same
   file -, reads your skills (instructions for a kind of work) when a task needs one, keeps notes in `AGENTS.md` (`/init`,
-  "remember that ..."), takes a picture of the running program's window, explains why the program stopped in the
+  "remember that ..."), takes a picture of the running program's window and plays it as a user would - keys, typed
+  text, clicks, drags and the wheel, without touching your mouse and keyboard -, shows each change in the code editor
+  or the Form Designer as it makes it, puts a form's controls on the form rather than creating them in code, explains why the program stopped in the
   debugger (*Ask About the Exception*, in the editor's menu and the Run menu), searches the web and reads web pages,
   asks you questions with answers to click when it needs your choice, and hands independent tasks to up to four
   sub-agents that work at the same time - on a cheaper model of their own if you like -, their changes asked about as

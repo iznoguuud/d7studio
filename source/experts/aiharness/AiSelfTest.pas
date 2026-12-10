@@ -1298,6 +1298,31 @@ begin
   Check(Shot and Has('The picture of the window "Form1"'), 'program_screenshot');
   Check(not Tool('program_screenshot', '{"window_title":"no such window"}') and Has('no window whose title'),
     'program_screenshot: a title it does not have');
+  { input posted to its windows (it lies off the screen), then its picture; the button by its class (TestTools gave it
+    another caption) }
+  Shot := Tool('program_input', '{"steps":[{"action":"click","control":"TButton"},{"action":"key","keys":"Ctrl+A"},' +
+    '{"action":"key","keys":"Right","count":2},{"action":"text","text":"ab"},{"action":"wheel","delta":-1},' +
+    '{"action":"drag","x":30,"y":120,"to_x":150,"to_y":120},{"action":"click","x":200,"y":150,"button":"right"},' +
+    '{"action":"key","keys":"Esc"},{"action":"wait","ms":50}]}');
+  CheckD(Shot and Has('Did 9 of 9 steps') and Has('The picture of the window "Form1"'), 'program_input', FText);
+  Check(not Tool('program_input', '{"steps":[{"action":"key","keys":"Ctrl+Nokey"}]}') and Has('is no key'),
+    'program_input: a key it does not know');
+  Check(not Tool('program_input', '{"steps":[{"action":"click","control":"No such control"}]}') and
+    Has('has no control'), 'program_input: a control the window does not have');
+  Check(not Tool('program_input', '{"steps":[{"action":"click","x":5000,"y":10}]}') and Has('outside the window'),
+    'program_input: a point outside the window');
+  { Alt+F4 posted: Alt from the key state and the context code, the window's system command closes the program }
+  Check(Tool('program_input', '{"steps":[{"action":"key","keys":"Alt+F4"}],"picture":false}') and Has('Did 1 of 1'),
+    'program_input Alt+F4');
+  if Pid <> 0 then
+  begin
+    H := OpenProcess(SYNCHRONIZE, False, Pid);
+    if H <> 0 then
+    begin
+      CheckD(WaitForSingleObject(H, 5000) = WAIT_OBJECT_0, 'program_input Alt+F4 closed the program', '');
+      CloseHandle(H);
+    end;
+  end;
   if Pid <> 0 then
   begin
     H := OpenProcess(PROCESS_TERMINATE, False, Pid);

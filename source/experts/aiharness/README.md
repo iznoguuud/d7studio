@@ -461,6 +461,26 @@ The format (`"format": 1`; a list of another format is not read):
   for a model that sees them, to check a change of the user interface at run time (`AiImages.WindowImage`: PrintWindow,
   so also a window off the screen or under others). A program stopped in the debugger cannot paint: the tool says so
   (its window does not answer within a second) rather than wait.
+- **Input to the running program** (`program_input`, `AiDebugTools`, the same window as `program_screenshot` -
+  `ProgramWindow`, `PutWindowPicture` - never a search of its own): a list of steps - `key` (`"Ctrl+S"`, `"Left"`,
+  `"F5"`, a character: the names of `TextToShortCut` and a few more; a count, a time held with the key's repeats),
+  `text`, `click` (left, right, middle, double; at a point of the window as `program_screenshot` pictures it, or on a
+  windowed control by its caption or class), `drag`, `wheel`, `wait` -, then the window's picture (`picture` false:
+  none). By default the input is **posted** to the program's windows (`TInputPlayer`): the keys to the window that has
+  its thread's keyboard (`GetGUIThreadInfo`), the mouse to the deepest window under the point; Shift, Ctrl and Alt held
+  in the key state of the program's thread by a thread joined with its input while the key is posted
+  (`TKeyStateThread`, `AttachThreadInput`), so that `TranslateMessage` and the VCL's shift state and shortcuts see them;
+  after each step the program's thread answers twice before the next. It works with the window off the screen or behind
+  others and never touches the developer's mouse or keyboard; a program that polls `GetAsyncKeyState` or reads the
+  pointer's place does not see it. With `real` true the window comes to the front and `SendInput` is used, a point
+  only where the screen shows the window, every step only while it is still in front; the pointer and the window in
+  front of before are put back. Asked first, of the debugger's kind (`akDebug`).
+- **The editor follows the changes**: `edit_file` and `insert_text` show the file in the Code editor at the change's
+  first line (the kit's `ShowFileAt`), the form tools that change a form (`form_set_property`, `form_add_component`,
+  `form_delete_component`, and Changes' `form_restore_component`) show its Form Designer first; the reading tools
+  switch nothing, and `form_screenshot` shows again the editor that was shown. The system prompt asks for a form's
+  controls through `form_add_component`, in the `.dfm`, not created in code, unless the developer asks for code or their
+  number is known only at run time.
 - **Git's changes** (`AiGitTools`, on the kit's `KitRunGit` alone - nothing of the Git expert): `git_stage` and
   `git_unstage` (paths, or all), `git_commit` (the message, which you may change before allowing it; nothing staged:
   refused), `git_branch` (list, create and switch, switch) and `git_stash` (list, push with a message, pop). Each change
@@ -500,7 +520,10 @@ The format (`"format": 1`; a list of another format is not read):
   size (`Picture 640 x 480`), each file the message names with `@` with its size - and a chip's **x** takes it away:
   the picture, or the file's `@` name out of the text (`TAiChatWindow.UpdateChips`, the files found by
   `AiPrompt.ListMentions`, which the message's `<file>` blocks use too). Pictures larger than 1568 pixels on a side are made smaller (`AiImages`, PNG
-  through GDI+). `form_screenshot` gives the model a picture of the designed form.
+  through GDI+). `form_screenshot` gives the model a picture of the designed form: in every IDE it shows the form's
+  designer for a moment, takes the picture from the screen and shows again the editor that was shown - in a picture the
+  VCL draws (`PaintTo`, only when the screen gives none) a hidden form's buttons and check boxes are missing, a combo
+  box has no text and an edit the old 3D border.
 - **Edit and Resend** (the transcript's menu) lists your messages; the one you choose goes back into the input
   box and a new chat goes on from before it - its pictures attached again; the files, forms and project
   options the assistant changed from it on are put back if you want, else the assistant is told that they stay.
@@ -612,6 +635,7 @@ The format (`"format": 1`; a list of another format is not read):
 | `debug_breakpoint` | Adds (with a condition or pass count), removes and lists source breakpoints | no |
 | `debug_evaluate` | Evaluates an expression in the stopped program, as Evaluate/Modify (`,h` and the other formats) | only when it may call code |
 | `program_screenshot` | A picture of the running program's window, for a model that sees pictures | no |
+| `program_input` | Keys, typed text, clicks, drags and the wheel given to that window, with waits, then its picture; posted to its windows, or real input with the window in front (`real`) | yes (debugger) |
 | `open_project` | Opens a project, package or project group as File \| Open Project; in a new group, or added to the open one | no |
 | `close_project` | Closes the projects as File \| Close All; unsaved files: the IDE asks, or their changes are dropped | yes |
 | `new_project` | A new application (with its main form), console application, library or package, made by the IDE's own wizard - the source, the `.dof`, the `.res` - and saved | yes |
@@ -983,8 +1007,6 @@ finds Delphi 7's units. Compile `AiIcons.rc` into `AiIcons.res` first. What diff
   writes its `.res` with what RAD Studio's wizard gives an application, its manifest (visual styles, per-monitor DPI)
   and its icon; RAD Studio replaces them with its own when it writes the project's resources. `close_project` closes a project group RAD Studio made for a new project, and never saved, without
   asking to save it.
-- `form_screenshot` shows the form's designer for a moment and takes its picture from the screen, then shows again the
-  editor that was shown: a designed form that is not shown draws its buttons without their captions there.
 - `run_program` and the tools that name the built program find it where the active configuration puts it (its output
   folder, `.\$(Platform)\$(Config)` for a new project of RAD Studio's).
 - `set_project_option` sets the option in the active build configuration; what that configuration inherits (`Defines`
