@@ -11,6 +11,34 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.9.5.2]
+
+### Added
+
+- **Code editor**
+  - Inline completion: an *Inline completion* check box on Editor Options' Code Insight page turns it on or off.
+- **Experts**
+  - AI Assistant:
+    - Inline completion in Delphi 7's and RAD Studio's code editors too (Settings, *Inline completion*): the suggestion in grey at the
+      end of the line or on the new line after Enter, Tab puts it in, Ctrl+Right its next word, Alt+] / Alt+[ other suggestions, Alt+\ asks at once;
+      the most similar code of the other open files goes with each request, as in D7 Studio.
+    - New tools *list_ide_commands* and *run_ide_command* - every command of the IDE's menus and windows,
+      the IDE's own and those of installed packages and experts, listed with the module it comes from, and run when you
+      allow it (a new kind of approval, *IDE commands*).
+
+### Changed
+
+- **Code editor**
+  - Inline completion: the status bar says *Inline completion on* or *off* (a click turns it on or off) and Alt+\ asks at once;
+    the Search menu's two items for it are gone; typing what a suggestion goes on with keeps it while it is still arriving;
+    a suggestion's lines are kept within the editor's right margin.
+
+### Fixed
+
+- **Experts**
+  - AI Assistant: inline completion no longer shows a model's reasoning before the code, or its answer that nothing fits,
+    as the suggestion.
+
 ## [1.9.5.1]
 
 ### Added
@@ -1887,7 +1915,8 @@ The first release.
   - Updates in place, keeping the settings.
   - Installs Microsoft's WinHelp viewer for Delphi 7's help.
 
-[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.9.5.1...HEAD
+[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.9.5.2...HEAD
+[1.9.5.2]: https://github.com/iznoguuud/d7studio/compare/v1.9.5.1...v1.9.5.2
 [1.9.5.1]: https://github.com/iznoguuud/d7studio/compare/v1.9.5.0...v1.9.5.1
 [1.9.5.0]: https://github.com/iznoguuud/d7studio/compare/v1.9.4.2...v1.9.5.0
 [1.9.4.2]: https://github.com/iznoguuud/d7studio/compare/v1.9.4.1...v1.9.4.2

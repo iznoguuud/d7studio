@@ -156,7 +156,7 @@ begin
     if not InlineAvailable then
     begin
       D.CompletionCheck.Enabled := False;
-      D.CompletionCheck.Hint := 'Only in D7 Studio: this IDE does not let an expert complete code in its editor.';
+      D.CompletionCheck.Hint := 'This IDE does not let an expert draw in its code editor (RAD Studio before 12).';
     end
     else if InlineProblem <> '' then D.CompletionCheck.Hint := 'The last request failed: ' + InlineProblem;
     D.CompletionCheck.ShowHint := D.CompletionCheck.Hint <> '';
