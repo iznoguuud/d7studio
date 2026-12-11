@@ -11,6 +11,15 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.9.5.3]
+
+### Fixed
+
+- **Form designer**
+  - An OpenGL control on a designed form is no longer black until it is moved.
+  - A form's *BorderWidth* shows as on the running program: a band in the form's colour inside the frame, under the
+    menu bar, instead of a taller title bar.
+
 ## [1.9.5.2]
 
 ### Added
@@ -1915,7 +1924,8 @@ The first release.
   - Updates in place, keeping the settings.
   - Installs Microsoft's WinHelp viewer for Delphi 7's help.
 
-[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.9.5.2...HEAD
+[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.9.5.3...HEAD
+[1.9.5.3]: https://github.com/iznoguuud/d7studio/compare/v1.9.5.2...v1.9.5.3
 [1.9.5.2]: https://github.com/iznoguuud/d7studio/compare/v1.9.5.1...v1.9.5.2
 [1.9.5.1]: https://github.com/iznoguuud/d7studio/compare/v1.9.5.0...v1.9.5.1
 [1.9.5.0]: https://github.com/iznoguuud/d7studio/compare/v1.9.4.2...v1.9.5.0
