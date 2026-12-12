@@ -15,10 +15,10 @@ RemoteDebug=0
 [Version Info]
 IncludeVerInfo=1
 AutoIncBuild=0
-MajorVer=1
-MinorVer=9
-Release=5
-Build=4
+MajorVer=2
+MinorVer=0
+Release=0
+Build=0
 Debug=0
 PreRelease=0
 Special=0
@@ -156,7 +156,7 @@ Item0=..\dcu
 [Version Info Keys]
 CompanyName=
 FileDescription=D7 Studio
-FileVersion=1.9.5.4
+FileVersion=2.0.0.0
 InternalName=D7Studio
 LegalCopyright=
 LegalTrademarks=

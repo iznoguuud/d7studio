@@ -21,7 +21,7 @@ uses
 type
   { the target platform of a project: Win32 is built by Delphi 7's dcc32, Win64 by the dcc64 of
     an installed RAD Studio }
-  TSdPlatform = (spWin32, spWin64);
+  TSdPlatform = (spWin32, spWin64, spAndroid);
   { what the manifest of a program declares about the screen's DPI (Project | Options |
     Application | DPI awareness); unaware
     declares nothing - Windows scales the program, as without the option }
@@ -307,6 +307,10 @@ type
   TCompileOutputEvent = procedure(const Line: string) of object;
   { the compiler reached Line of FileName; TotalLines = lines compiled so far in all files }
   TCompileProgressEvent = procedure(const FileName: string; Line, TotalLines: Integer) of object;
+  { a compile made in this process (the Android compiler); True: it succeeded }
+  TCompileWork = function: Boolean of object;
+  { a step after the compile (an Android program deployed): Action as the Compiling dialog's label, What its text }
+  TCompileStageEvent = procedure(const Action, What: string) of object;
 
   TSdCompiler = class
   private
@@ -316,6 +320,8 @@ type
     FExitCode: Cardinal;
     FOnOutput: TCompileOutputEvent;
     FOnProgress: TCompileProgressEvent;
+    FOnStage: TCompileStageEvent;
+    FThenRun: TCompileWork;        // ThenNextRun's step
     FRunning: Boolean;
     FCancelled: Boolean;
     FProcess: THandle;
@@ -360,6 +366,9 @@ type
     { the messages of a compile that failed before the compiler ran (a resource script, say):
       the notes of Note, then Lines - both as dcc32 writes its messages; False }
     function Fail(Lines: TStrings; const WorkDir: string): Boolean;
+    { the messages of a compile made in this process (the Android compiler): the notes of Note, then Lines - as
+      dcc32 writes its messages -, its Summary; Ok }
+    function Report(Lines: TStrings; const WorkDir: string; Ok: Boolean; const ASummary: string): Boolean;
     { the commands of a build event (Title: 'Pre-build', 'Post-build'), one after another, each through the
       command processor in WorkDir: the command and what it writes go to Lines as the compiler writes its messages -
       a tool's line in MSBuild's form ("file(12): error X1: text") as the compiler's -, each with a non-nil object:
@@ -371,6 +380,19 @@ type
       WorkDir - the pre-build ones before the compiler, the post-build ones when it succeeded, after the program is
       finished; their lines are its messages, and a command that fails fails it. A Fail drops them }
     procedure CommandsNextRun(Event: TSdBuildEvent; Commands: TStrings; const WorkDir: string);
+    { a compile made in this process, Running as Run's: Work tells its position through Reached, its messages
+      through Report }
+    function RunWork(Work: TCompileWork): Boolean;
+    { the next RunWork only: Work after the work and its post-build commands succeeded, in the same run (an Android
+      program deployed) }
+    procedure ThenNextRun(Work: TCompileWork);
+    { RunWork's position, to OnProgress, the application's messages handled meanwhile; False: Cancel asks it to stop }
+    function Reached(const FileName: string; Line, TotalLines: Integer): Boolean;
+    { a step of RunWork's after the compile, to OnStage, the application's messages handled; False: Cancel asks it
+      to stop }
+    function Stage(const Action, What: string): Boolean;
+    { Lines (as dcc32 writes its messages) after the messages there are: RunWork's steps after its Report }
+    procedure Append(Lines: TStrings; const WorkDir: string);
     procedure Cancel;              // stops a running compilation, or a build event's command
     function MessageCount: Integer;
     property Messages[Index: Integer]: TCompilerMessage read GetMessage;
@@ -382,6 +404,7 @@ type
     property Cancelled: Boolean read FCancelled;
     property TotalLines: Integer read FTotalLines;
     property OnOutput: TCompileOutputEvent read FOnOutput write FOnOutput;
+    property OnStage: TCompileStageEvent read FOnStage write FOnStage;
     property OnProgress: TCompileProgressEvent read FOnProgress write FOnProgress;
   end;
 
@@ -651,7 +674,8 @@ function NewApplicationSource(const ProjName, UnitName, FormName: string): strin
   whose unit AncestorUnit joins the uses clause }
 function NewFormUnitSource(const UnitName, FormName: string; const Ancestor: string = 'TForm';
   const AncestorUnit: string = ''): string;
-function NewFormDfm(const FormName: string): string;
+{ a new form's .dfm: Delphi 7's size, or for an Android program (Phone) a client area of a phone's size in dp }
+function NewFormDfm(const FormName: string; Phone: Boolean = False): string;
 { the .dfm of an inherited form: what it changes of its ancestor's (Delphi's "inherited") }
 function NewInheritedFormDfm(const FormName: string): string;
 function NewUnitSource(const UnitName: string): string;
@@ -785,6 +809,21 @@ function RadStudioValue(const Sub, Name, Default: string): string;
   Variables first -, then the rest by ExpandPathMacros }
 function ExpandRadMacros(const S: string): string;
 
+{ the .dof's section of an Android project's options (SdBuildRun.ReadAndroidOptions) }
+const
+  AndroidSection = 'Android';
+
+{ P is an Android project (nil: no project) }
+function IsAndroid(P: TSdProject): Boolean;
+{ the runtime units of Android programs (System, SysUtils, Forms ...): a development build's source\android\rtl beside
+  its bin\, else the installed Delphi 7's Source\Android, where Setup installs them ('' none) }
+function AndroidRtlDir: string;
+{ an Android project's Java package: the .dof's [Android] Package, else org.d7studio. and the project's name in lower
+  case letters and digits }
+function AndroidPackage(P: TSdProject): string;
+{ the platform of PlatformNames called Name, in any case; False for none }
+function PlatformByName(const Name: string; out Platform: TSdPlatform): Boolean;
+
 { the conditional symbols of a platform's compiler as code insight takes them over Delphi 7's own (SdPasLex: -NAME
   takes one away), one a line: '' for Win32; for Win64 dcc64's - WIN64, CPUX64, CPU64BITS, UNICODE, NATIVECODE and
   its VERnnn - without WIN32, CPU386 and VER150 }
@@ -879,7 +918,7 @@ const
     (Key: 'UnsafeType'; Ident: 'UNSAFE_TYPE'; Text: 'Unsafe type'),
     (Key: 'UnsafeCode'; Ident: 'UNSAFE_CODE'; Text: 'Unsafe code'),
     (Key: 'UnsafeCast'; Ident: 'UNSAFE_CAST'; Text: 'Unsafe typecast'));
-  PlatformNames: array[TSdPlatform] of string = ('Win32', 'Win64');
+  PlatformNames: array[TSdPlatform] of string = ('Win32', 'Win64', 'Android');
   { Delphi 7's unit names are found in the scoped units of the newer RTL and VCL
     (Forms -> Vcl.Forms, Windows -> Winapi.Windows, Registry -> System.Win.Registry ...) }
   Win64UnitScopes = 'System;System.Win;Winapi;Vcl;Vcl.Imaging;Vcl.Samples;Vcl.Shell;Data;Data.Win;' +
@@ -892,6 +931,12 @@ function CompilerSwitchDefault(Switch: Char): Integer;
 { runs a console program (CmdLine, in WorkDir) without a window and waits for it: what it wrote
   (its output and its errors) and its exit code; False when it cannot start }
 function RunConsoleTool(const CmdLine, WorkDir: string; out Output: string; out Code: Cardinal): Boolean;
+{ a console program started without a window, what it writes into a pipe (StartPiped); what it has written so far,
+  without waiting (ReadPipeChunk); a whole line taken off what was read (TakeLine) }
+function StartPiped(const CmdLine, WorkDir: string; out ReadPipe: THandle;
+  out PI: TProcessInformation; Flags: DWORD = 0): Boolean;
+function ReadPipeChunk(ReadPipe: THandle): string;
+function TakeLine(var Pending: string; out Line: string): Boolean;
 
 implementation
 
@@ -2129,15 +2174,29 @@ begin
     '  Windows, Messages, SysUtils, Variants, Classes, Graphics, Controls, Forms,' + CRLF + '  ' + Uses_, True);
 end;
 
-function NewFormDfm(const FormName: string): string;
+function NewFormDfm(const FormName: string; Phone: Boolean): string;
+var
+  Head, Size: string;
 begin
+  { a phone's form without AutoScroll: the VCL then stores its client size (ClientWidth / ClientHeight) at every save
+    instead of the window's, so the designed size never depends on the frame of the system that saved it }
+  if Phone then
+  begin
+    Head := '  AutoScroll = False' + CRLF;
+    Size := '  ClientHeight = 640' + CRLF + '  ClientWidth = 360' + CRLF;
+  end
+  else
+  begin
+    Head := '  Width = 696' + CRLF + '  Height = 480' + CRLF;
+    Size := '';
+  end;
   Result :=
     'object ' + FormName + ': T' + FormName + CRLF +
     '  Left = 192' + CRLF +
     '  Top = 107' + CRLF +
-    '  Width = 696' + CRLF +
-    '  Height = 480' + CRLF +
+    Head +
     '  Caption = ''' + FormName + '''' + CRLF +
+    Size +
     '  Color = clBtnFace' + CRLF +
     '  Font.Charset = DEFAULT_CHARSET' + CRLF +
     '  Font.Color = clWindowText' + CRLF +
@@ -2879,10 +2938,24 @@ begin
   if IsAbsolutePath(Path) then Result := Path else Result := ExpandFileName(Dir + Path);
 end;
 
+function PlatformByName(const Name: string; out Platform: TSdPlatform): Boolean;
+var
+  P: TSdPlatform;
+begin
+  for P := Low(TSdPlatform) to High(TSdPlatform) do
+    if SameText(Name, PlatformNames[P]) then
+    begin
+      Platform := P;
+      Result := True;
+      Exit;
+    end;
+  Platform := spWin32;
+  Result := False;
+end;
+
 function TSdProject.Platform: TSdPlatform;
 begin
-  if SameText(OptStr(ThemeSection, PlatformKey, ''), PlatformNames[spWin64]) then Result := spWin64
-  else Result := spWin32;
+  PlatformByName(OptStr(ThemeSection, PlatformKey, ''), Result);
 end;
 
 procedure TSdProject.SetPlatform(Value: TSdPlatform);
@@ -2892,7 +2965,7 @@ end;
 
 function TSdProject.PlatformTag: string;
 begin
-  if Platform = spWin64 then Result := ' [' + PlatformNames[spWin64] + ']' else Result := '';
+  if Platform <> spWin32 then Result := ' [' + PlatformNames[Platform] + ']' else Result := '';
 end;
 
 { per monitor v2 unless the project says otherwise: the modernized VCL scales the forms to the
@@ -3093,9 +3166,14 @@ begin
 end;
 
 { the extension of the program or library the compiler writes: Application | Target file
-  extension (dcc32's -TX), else exe or dll }
+  extension (dcc32's -TX), else exe or dll; an Android program's package is an apk }
 function TSdProject.TargetExt: string;
 begin
+  if Platform = spAndroid then
+  begin
+    Result := 'apk';
+    Exit;
+  end;
   Result := Trim(OptStr(ThemeSection, 'TargetExt', ''));
   if Copy(Result, 1, 1) = '.' then Delete(Result, 1, 1);
   if Result = '' then
@@ -3139,6 +3217,11 @@ function LibraryPathFor(Platform: TSdPlatform): string;
 var
   Modern: string;
 begin
+  if Platform = spAndroid then
+  begin
+    Result := AndroidRtlDir;
+    Exit;
+  end;
   if Platform = spWin64 then
   begin
     Result := ExpandRadMacros(EnvOptions.Win64Option(woLibrary));
@@ -3874,11 +3957,42 @@ begin
   else Result := False;
 end;
 
+function AndroidRtlDir: string;
+begin
+  Result := ExpandFileName(ExtractFilePath(ParamStr(0)) + '..\source\android\rtl');
+  if not DirectoryExists(Result) then
+    Result := IncludeTrailingPathDelimiter(DelphiRoot) + 'Source\Android';
+  if not DirectoryExists(Result) then Result := '';
+end;
+
+function IsAndroid(P: TSdProject): Boolean;
+begin
+  Result := (P <> nil) and (P.Platform = spAndroid);
+end;
+
+function AndroidPackage(P: TSdProject): string;
+var
+  Name: string;
+  I: Integer;
+begin
+  Name := ChangeFileExt(ExtractFileName(P.FileName), '');
+  Result := '';
+  for I := 1 to Length(Name) do
+    if Name[I] in ['a'..'z', 'A'..'Z', '0'..'9'] then Result := Result + LowerCase(Name[I]);
+  if (Result = '') or (Result[1] in ['0'..'9']) then Result := 'app' + Result;
+  Result := P.OptStr(AndroidSection, 'Package', 'org.d7studio.' + Result);
+end;
+
 function PlatformDefines(Platform: TSdPlatform): string;
 var
   Bds: Integer;
 begin
   Result := '';
+  if Platform = spAndroid then
+  begin
+    Result := '-WIN32'#13#10'-MSWINDOWS'#13#10'-CPU386'#13#10'ANDROID'#13#10'D7DROID'#13#10;
+    Exit;
+  end;
   if Platform <> spWin64 then Exit;
   Result := '-WIN32'#13#10'-CPU386'#13#10'-VER150'#13#10'WIN64'#13#10'CPUX64'#13#10'CPU64BITS'#13#10'UNICODE'#13#10 +
     'NATIVECODE'#13#10;
@@ -4054,13 +4168,62 @@ function TerminateJobObject(hJob: THandle; uExitCode: UINT): BOOL; stdcall;
 
 procedure TSdCompiler.Cancel;
 begin
-  if FRunning and (FProcess <> 0) then
-  begin
-    FCancelled := True;
-    { a build event's command: the command processor and what it started }
-    if FJob <> 0 then TerminateJobObject(FJob, 1)
-    else TerminateProcess(FProcess, 1);
+  if not FRunning then Exit;
+  FCancelled := True;
+  { a build event's command: the command processor and what it started; RunWork's work stops at its next Reached }
+  if FJob <> 0 then TerminateJobObject(FJob, 1)
+  else if FProcess <> 0 then TerminateProcess(FProcess, 1);
+end;
+
+function TSdCompiler.RunWork(Work: TCompileWork): Boolean;
+var
+  Before, After: string;
+  Next: TCompileWork;
+begin
+  { CommandsNextRun's commands and ThenNextRun's step are this run's alone }
+  Before := FEventCommands[bePreBuild];
+  After := FEventCommands[bePostBuild];
+  FEventCommands[bePreBuild] := '';
+  FEventCommands[bePostBuild] := '';
+  Next := FThenRun;
+  FThenRun := nil;
+  Reset;
+  FRunning := True;
+  try
+    { the build events around the work, as Run runs them around dcc32; the step after them }
+    Result := RunEvent(bePreBuild, Before, '') and Work;
+    if Result then Result := RunEvent(bePostBuild, After, '');
+    if Result and Assigned(Next) then Result := Next;
+  finally
+    FRunning := False;
   end;
+end;
+
+procedure TSdCompiler.ThenNextRun(Work: TCompileWork);
+begin
+  FThenRun := Work;
+end;
+
+function TSdCompiler.Stage(const Action, What: string): Boolean;
+begin
+  if Assigned(FOnStage) then FOnStage(Action, What);
+  Application.ProcessMessages;
+  Result := not FCancelled;
+end;
+
+procedure TSdCompiler.Append(Lines: TStrings; const WorkDir: string);
+var
+  I: Integer;
+begin
+  for I := 0 to Lines.Count - 1 do ParseLine(Lines[I], WorkDir, '', Lines.Objects[I] <> nil);
+end;
+
+function TSdCompiler.Reached(const FileName: string; Line, TotalLines: Integer): Boolean;
+begin
+  FTotalLines := TotalLines;
+  if Assigned(FOnProgress) then FOnProgress(FileName, Line, TotalLines);
+  Application.ProcessMessages;
+  Result := not FCancelled;
 end;
 
 function TSdCompiler.GetMessage(Index: Integer): TCompilerMessage;
@@ -4154,17 +4317,24 @@ begin
 end;
 
 function TSdCompiler.Fail(Lines: TStrings; const WorkDir: string): Boolean;
+begin
+  Result := Report(Lines, WorkDir, False, '');
+end;
+
+function TSdCompiler.Report(Lines: TStrings; const WorkDir: string; Ok: Boolean; const ASummary: string): Boolean;
 var
   I: Integer;
 begin
-  Reset;
-  FExitCode := 1;
+  { inside RunWork the messages come after the pre-build commands' and the run's Cancel and lines stay }
+  if not FRunning then Reset;
+  if Ok then FExitCode := 0 else FExitCode := 1;
   FEventCommands[bePreBuild] := '';
   FEventCommands[bePostBuild] := '';
   for I := 0 to FNotes.Count - 1 do ParseLine(FNotes[I], WorkDir, '', FNotes.Objects[I] <> nil);
   FNotes.Clear;
   for I := 0 to Lines.Count - 1 do ParseLine(Lines[I], WorkDir, '', Lines.Objects[I] <> nil);
-  Result := False;
+  if ASummary <> '' then FSummary := ASummary;
+  Result := Ok;
 end;
 
 { starts the console program CmdLine in WorkDir without a window, what it writes to stdout and
@@ -4173,7 +4343,7 @@ end;
   or the program cannot be made: nothing is left open then, GetLastError tells why. Flags: more of
   CreateProcess's (CREATE_SUSPENDED) }
 function StartPiped(const CmdLine, WorkDir: string; out ReadPipe: THandle;
-  out PI: TProcessInformation; Flags: DWORD = 0): Boolean;
+  out PI: TProcessInformation; Flags: DWORD): Boolean;
 var
   SA: TSecurityAttributes;
   WritePipe: THandle;

@@ -49,7 +49,7 @@ type
       another group after it registered }
     function InFormGroup: Boolean;
     { offered on the palette (the Components view, the Open Tools API's palette, the component
-      list): not taken off it, and InFormGroup }
+      list): not taken off it, InFormGroup, and among the classes of SetPaletteOnly while it limits them }
     function Offered: Boolean;
   end;
 
@@ -275,6 +275,10 @@ function ComponentDisplayName(const ClassName: string): string;
   class group active again, which a CLX package's initialization replaces with CLX's }
 procedure InstallIdeHooks;
 
+{ the palette offers only the components of these class names (a platform's: Android's runtime) - nil, every one; True
+  when that changed what it offers }
+function SetPaletteOnly(ClassNames: TStrings): Boolean;
+
 implementation
 
 uses
@@ -287,6 +291,7 @@ const
 var
   CbtHook: HHOOK;
   SuppressedDialogs: Integer;
+  PaletteOnly: TStringList;           // sorted; nil: every class
 
 type
   { what of the IDE a package imports: nothing, the Open Tools API (BorlandIDEServices), or the
@@ -575,7 +580,31 @@ end;
 
 function TPaletteItem.Offered: Boolean;
 begin
-  Result := not Hidden and InFormGroup;
+  Result := not Hidden and InFormGroup and ((PaletteOnly = nil) or
+    (not IsFrames and (PaletteOnly.IndexOf(ComponentClass.ClassName) >= 0)));
+end;
+
+function SetPaletteOnly(ClassNames: TStrings): Boolean;
+var
+  Old: string;
+begin
+  if ClassNames = nil then
+  begin
+    Result := PaletteOnly <> nil;
+    FreeAndNil(PaletteOnly);
+    Exit;
+  end;
+  Result := PaletteOnly = nil;
+  if Result then
+  begin
+    PaletteOnly := TStringList.Create;
+    PaletteOnly.Sorted := True;
+    PaletteOnly.Duplicates := dupIgnore;
+    PaletteOnly.CaseSensitive := False;
+  end;
+  Old := PaletteOnly.Text;
+  PaletteOnly.Assign(ClassNames);
+  Result := Result or (PaletteOnly.Text <> Old);
 end;
 
 function TPalettePage.AnyOffered: Boolean;
@@ -2293,5 +2322,6 @@ initialization
 finalization
   { packages stay loaded until the process ends; see SdMain for the shutdown sequence }
   FreeAndNil(DesignHost);
+  FreeAndNil(PaletteOnly);
 
 end.

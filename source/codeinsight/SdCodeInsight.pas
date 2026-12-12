@@ -304,6 +304,7 @@ type
     FLock: TRTLCriticalSection;
     FEng: TCIEngine;
     FOnGetSource: TCIGetSourceEvent;
+    FStdDir: string;
     FOnStamp: TCIStampFunc;
     { DeclarationDoc's parses of the last few files (taken in turn), by their file name and text (DocParse) }
     FDocUnits: array[0..3] of TUnitInfo;
@@ -456,6 +457,9 @@ type
     property SearchPath: TStrings read GetSearchPath;
     property Defines: TStrings read GetDefines;
     property UnitFiles: TStrings read GetUnitFiles;
+    { the folder of the standard units of the code's platform (Delphi 7's, an Android program's runtime): the units
+      under it are no unit's own - the unused hints, Clean Uses and inline completion's context leave them alone }
+    property StdDir: string read FStdDir write FStdDir;
     property OnGetSource: TCIGetSourceEvent read FOnGetSource write FOnGetSource;
     { the stamps of files as code insight reads them (the IDE's); FileStamp '' while it is not set }
     property OnStamp: TCIStampFunc read FOnStamp write FOnStamp;
