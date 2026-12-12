@@ -49,7 +49,8 @@ A newer setup updates an installed D7 Studio in place and keeps its settings; D7
 newer release itself (*Help | Check for Updates*, and once a day at start-up), downloads its setup,
 checks its SHA-256 and starts it, and shows the release notes at the new version's first start (and
 from *Help | Release Notes*). Setup also installs the JetBrains Mono font, the code editor's default, for all users.
-Uninstalling D7 Studio gives Delphi 7 its own files back (the font stays).
+Uninstalling D7 Studio gives Delphi 7 its own files back (the font stays); packages built while it was
+installed, and programs built with run-time packages, need building again in Delphi 7.
 
 The same page has **DXTools**, `DXTools-<version>-setup.exe` (with its `.sha256`): the AI assistant, Git
 and the Windows 11 components without D7 Studio, for the IDEs you choose on its *Select IDEs* page -

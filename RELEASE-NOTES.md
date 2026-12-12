@@ -11,6 +11,19 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [1.9.5.4]
+
+### Added
+
+- **Setup**
+  - Uninstalling names the packages that were built with the modernized RTL/VCL and asks first: Delphi 7 loads
+    them again only after they are built again in Delphi 7.
+
+### Fixed
+
+- **Form designer**
+  - The scroll bars of a list view without a border are no longer black when the form is shown.
+
 ## [1.9.5.3]
 
 ### Fixed
@@ -1924,7 +1937,8 @@ The first release.
   - Updates in place, keeping the settings.
   - Installs Microsoft's WinHelp viewer for Delphi 7's help.
 
-[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.9.5.3...HEAD
+[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v1.9.5.4...HEAD
+[1.9.5.4]: https://github.com/iznoguuud/d7studio/compare/v1.9.5.3...v1.9.5.4
 [1.9.5.3]: https://github.com/iznoguuud/d7studio/compare/v1.9.5.2...v1.9.5.3
 [1.9.5.2]: https://github.com/iznoguuud/d7studio/compare/v1.9.5.1...v1.9.5.2
 [1.9.5.1]: https://github.com/iznoguuud/d7studio/compare/v1.9.5.0...v1.9.5.1
