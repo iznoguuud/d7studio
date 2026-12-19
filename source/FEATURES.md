@@ -734,6 +734,13 @@ Delphi 7 has none of them.
   breakpoints on its lines, the call stack, values, Step Over and Trace Into through it, a mark in the gutter on each
   routine applied. **_Run ▸ Restart Routine_** begins the routine the program stands in again, in its newest code, its
   parameters as they are - a call that stood in a changed routine reruns in the new code.
+- **Form changes while the program runs.** _Run ▸ Apply Form Changes_ (Shift+Alt+F10) gives a running Windows program
+  what you changed on its forms in the Form Designer, saved or not, without building it again: every form and frame of
+  the changed classes takes the new values where it is, its state kept, and the forms it makes later show them too -
+  captions, sizes and places (scaled to the monitor's DPI as the program scales them), lists, collections, pictures,
+  an event given another method; the forms of the group's packages and libraries the program has loaded as well. Also
+  while the program stands in the debugger: it takes them when it goes on. A component added or removed, or a property
+  back at its default, needs a new build, and D7 Studio says so. With _Reserve room for Edit and Continue_.
 - **Diagnostic Tools.** The CPU and memory of every program the IDE runs on this machine - under the debugger, without
   it, profiled or as a test host - while it runs (_View ▸ Analysis Windows ▸ Diagnostic Tools_, and in the Debug Layout desktop while debugging): graphs of its processor share and of its private
   bytes and working set over the whole run, a lane of its events above them - the debugger's stops, shaded across the

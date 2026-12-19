@@ -22,7 +22,7 @@ The integrated debugger lets you follow your program from inside D7 Studio: it s
 | Show Execution Point | Opens the file of the line where the program stands and shows that line. |
 | Program Pause | Stops the running program wherever it is. |
 | Apply Code Changes | While the program is stopped: writes the routines you changed into the running program, which goes on with them (Alt+F10): [[edit_continue]]. |
-| Apply Form Changes | While an Android program runs on the device: gives it what you changed on its forms, without building it again (Shift+Alt+F10): [[android_form_changes]]. |
+| Apply Form Changes | While the program runs: gives it what you changed on its forms, without building it again (Shift+Alt+F10): [[form_changes]]; an Android program on the device: [[android_form_changes]]. |
 | Restart Routine | While the program is stopped: the routine it stands in begins again, in its newest code: [[edit_continue]]. |
 | Program Reset | Ends the program (Ctrl+F2). |
 | Detach From Program | Takes the debugger away from the program, which runs on without it. The status bar says *Process detached.* |
@@ -75,7 +75,7 @@ Tip: The debug windows use the fixed-size font of Tools|Environment Options, Pre
 @title Edit and Continue
 @where Run|Apply Code Changes
 @keywords Edit and Continue; Apply Code Changes command; Restart Routine command; code changes, applying while the program runs; changing code while debugging; Reserve room for Edit and Continue; Apply code changes before run or step option
-@see debugger; prj_linker; dbg_general
+@see debugger; prj_linker; dbg_general; form_changes
 @link prj_linker Linker page
 
 While your program is stopped under the debugger - at a breakpoint, after Program Pause, at an exception - you can change the code of its routines and go on with the new code: choose Run|Apply Code Changes (Alt+F10). D7 Studio compiles the project again from the text of the Code editor, saved or not, into a folder of its own, finds the routines whose code changed and writes them into the running program. The program goes on where it stands, with its forms, objects, files and connections as they were. The program's file and units on the disk stay as they are; the next Run builds them as always.
@@ -140,6 +140,34 @@ A package or DLL the program frees and loads again runs the code of its file onc
 
 Note: While you debug a package or DLL through a host application (Run|Parameters), its code changes are not applied: open the host's project group with the package or DLL in it and run the host.
 
+@topic form_changes
+@title Applying form changes to a running program
+@where Run|Apply Form Changes
+@keywords Apply Form Changes command; form changes, applying while the program runs; forms, changing while the program runs; changing forms while debugging; packages, applying form changes; libraries, applying form changes
+@see edit_continue; android_form_changes; prj_linker
+@link prj_linker Linker page
+
+While your program runs - started by Run or Run Without Debugging, running or stopped under the debugger - you can change its forms in the Form Designer and give the changes to the program without building it again: choose Run|Apply Form Changes (Shift+Alt+F10). The program keeps its state: what was typed, chosen or opened stays, and its forms change where they are.
+
+D7 Studio compares the forms, as the designer and the editor have them, saved or not, with the forms the running program has, and gives the program only the properties that changed. Every form of a changed form class the program has made takes them, and every frame of a changed frame class on its forms; a form made later shows the new values too. The status bar says how many forms changed, or *No form changes to apply.*
+
+A program stopped under the debugger takes the changes when it goes on; the status bar says *Form changes sent: the program takes them when it goes on.*
+
+# Packages and libraries
+
+The forms of the project group's packages and libraries that the program has loaded change the same way, each from its own project's forms.
+
+# What needs a new build
+
+Some changes need the program built again. D7 Studio then says which, and changes nothing:
+
+- a component added, removed, renamed, moved into another parent or of another class;
+- a property set back to its default value (the form's text no longer gives it);
+- a form or frame that the running program does not have.
+
+An event given another method takes effect when the form's class has that method; a method you have just written needs Run|Apply Code Changes first ([[edit_continue]]), and the program refuses the changes until it has it.
+
+Note: Apply Form Changes needs **Reserve room for Edit and Continue** on the [[prj_linker|Linker page]] of Project Options (checked by default, not in a Release build configuration): a program, package or library built so lets D7 Studio give it form changes. It changes the forms only: changes to the code take effect with Apply Code Changes or the next build. A property's new value replaces the one the program gave it: a changed Caption replaces the text the program wrote there, changed Items replace the list's items.
 @topic inline_values
 @title Inline values
 @keywords inline values; debugging, values in the code; values in the Code editor (debugging); Show values inline option; Changed inline values (color element)

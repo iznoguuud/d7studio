@@ -32,7 +32,11 @@ each page a few cards, and the activity at the bottom.
   window's title bar. *PNG pictures with alpha* shows a picture made in code - a disc whose edge
   fades out -, written as a PNG file and read back, over a checkerboard where its transparency
   shows, at two sizes. *Open PNG...* shows a PNG file of yours the same way, *Save as PNG...*
-  writes the picture shown.
+  writes the picture shown. *Menu with icons...* - or a right click on the list or the tree - opens
+  a menu that Windows draws, icons included: *Paste* is greyed while the clipboard holds no text,
+  *Dark title bar* shows Windows' check mark in place of its icon, the two radio items take the
+  menu's icons from either list of the Display page, and *Drawn by Windows* switches to the drawing
+  of Delphi 7 for comparison.
 - **System.** The real Windows version, the program's code page, the memory FastMM4 has given out,
   a SHA-256 and random bytes from Windows' cryptography, and every monitor with its DPI and work
   area. *Refresh* measures again.
@@ -44,7 +48,7 @@ Start with `DemoMain.pas`: its comments marked "Modernized:" point to each new f
 | File | What it is |
 |---|---|
 | `ModernDemo.dpr` | The program. `ModernManUtf8` first in the uses clause links the manifest that turns the new features on: Windows' current look, per-monitor DPI awareness and UTF-8 as the code page. `MainFormOnTaskbar` gives the program one taskbar button, the main window's. |
-| `DemoMain.pas` / `.dfm` | The main window: the sidebar (an owner-drawn list box), the pages (panels) and their cards. The table `Areas` makes the sidebar, the page titles and the Look page's list and tree. Each page's handlers are short: what they show is the RTL/VCL's own work. |
+| `DemoMain.pas` / `.dfm` | The main window: the sidebar (an owner-drawn list box), the pages (panels) and their cards, the Look page's menu. The table `Areas` makes the sidebar, the page titles, the Look page's list and tree and the menu's *Go to*. Each page's handlers are short: what they show is the RTL/VCL's own work. |
 | `DemoIcons.pas` | The icons: Windows' stock icons (`ShellAPI.SHGetStockIconInfo`) at each size (`SHDefExtractIcon`), given to an image list with `ImgList.AddImageListResolution`. |
 | `DemoFacts.pas` / `.dfm` | A list of facts: a frame made at run time, which the VCL scales from 96 DPI to its form's DPI. |
 | `DemoPanel.pas` / `.dfm` | The embedded form: put on a panel of another form, a form is scaled from its own DPI to the panel's. |
@@ -76,6 +80,10 @@ For icons of your own program, from your own pictures, see "Images for every siz
   as strips, one per size, with as many images as the list in its order
   (`AddImageListResolution`), or from resources named `NAME_<size>` (`LoadImageListResolutions`;
   32-bit bitmaps as `RCDATA`, which brcc32 compiles).
+- A menu with icons needs nothing either: give it `Images` (or an item a `Bitmap`) and Windows
+  draws it. A menu with `OwnerDraw`, or an item with `OnDrawItem` / `OnAdvancedDrawItem`, is still
+  drawn by its program. `NativeMenuImages` takes effect for a menu when its items are made, or when
+  its `Images` is set again.
 - A PNG picture needs nothing in the uses clause: `Graphics` has `TPngImage`, and `TPicture`,
   `TImage` and the file dialogs' `GraphicFilter` know `.png`. `Bitmap.Assign(Png)` and
   `Png.Assign(Bitmap)` keep a 32-bit bitmap's alpha.

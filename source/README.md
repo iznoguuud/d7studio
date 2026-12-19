@@ -213,7 +213,8 @@ file, describes them in full: every feature, its switches and what to know. In s
 
 - **Compatible.** Existing code, DCUs and component packages compile and link as before. Most new
   behaviour has a global switch back to Delphi 7's (`UseLatestCommonDialogs`,
-  `PerMonitorDpiScaling`, `DoubleBufferedViews`, `MainFormOnTaskbar`, `NativeContextMenus` ...).
+  `PerMonitorDpiScaling`, `DoubleBufferedViews`, `MainFormOnTaskbar`, `NativeContextMenus`,
+  `NativeMenuImages` ...).
 - **`ModernMan` / `ModernManUtf8`.** Add one of them to the `.dpr`'s uses clause instead of
   `XPMan`. They give the program a current manifest: Common Controls 6, Windows Vista to 11,
   per-monitor V2 DPI awareness, long paths, `asInvoker`. `ModernManUtf8` adds the UTF-8 code page.
@@ -236,8 +237,8 @@ file, describes them in full: every feature, its switches and what to know. In s
   with their transparency, at design time too; form files hold them as RAD Studio does, so such
   forms load in both.
 - **Current dialogs and look.** The Common Item Dialog for `TOpenDialog` / `TSaveDialog`, task
-  dialogs for `MessageDlg`, the modern folder picker, Explorer-style list and tree views, and the
-  Windows 7 taskbar model.
+  dialogs for `MessageDlg`, the modern folder picker, Explorer-style list and tree views, menus with
+  icons drawn by Windows in its current style, and the Windows 7 taskbar model.
 - **Several monitors.** Hints, drop-down lists and `poDesktopCenter` respect each monitor's work
   area.
 - **Windows API.** Fixed Delphi 7 bindings, the Vista to 11 additions in the existing API units,

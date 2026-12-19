@@ -257,6 +257,7 @@ uses
   SdDex in 'android\SdDex.pas',
   SdDroidSyms in 'android\SdDroidSyms.pas',
   SdDroidForms in 'android\SdDroidForms.pas',
+  SdFormDelta in 'codeinsight\SdFormDelta.pas',
   SdDroidComp in 'android\SdDroidComp.pas',
   SdDroidBuild in 'android\SdDroidBuild.pas',
   SdDroidDevices in 'android\SdDroidDevices.pas',

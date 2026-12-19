@@ -714,6 +714,7 @@ object MainForm: TMainForm
             end>
           ReadOnly = True
           RowSelect = True
+          PopupMenu = DemoMenu
           SmallImages = SetImages
           TabOrder = 0
           ViewStyle = vsReport
@@ -726,6 +727,7 @@ object MainForm: TMainForm
           Anchors = [akTop, akRight, akBottom]
           BorderStyle = bsNone
           Indent = 19
+          PopupMenu = DemoMenu
           ReadOnly = True
           TabOrder = 1
         end
@@ -815,6 +817,31 @@ object MainForm: TMainForm
           TabOrder = 0
           OnClick = DarkTitleClick
         end
+        object MenuNote: TLabel
+          Left = 16
+          Top = 48
+          Width = 148
+          Height = 48
+          Anchors = [akLeft, akTop, akRight]
+          AutoSize = False
+          Caption = 'Windows draws menus with icons. Right-click the list or the tree too.'
+          Font.Charset = DEFAULT_CHARSET
+          Font.Color = clGrayText
+          Font.Height = -12
+          Font.Name = 'Segoe UI'
+          Font.Style = []
+          ParentFont = False
+          WordWrap = True
+        end
+        object MenuButton: TButton
+          Left = 16
+          Top = 104
+          Width = 148
+          Height = 28
+          Caption = 'Menu with icons...'
+          TabOrder = 1
+          OnClick = MenuButtonClick
+        end
       end
     end
     object SystemPage: TPanel
@@ -884,5 +911,69 @@ object MainForm: TMainForm
     Filter = 'All files (*.*)|*.*'
     Left = 824
     Top = 8
+  end
+  object DemoMenu: TPopupMenu
+    Images = SetImages
+    OnPopup = DemoMenuPopup
+    Left = 792
+    Top = 8
+    object miRefresh: TMenuItem
+      Caption = '&Refresh'
+      ImageIndex = 0
+      ShortCut = 116
+      OnClick = btnRefreshClick
+    end
+    object miFloat: TMenuItem
+      Caption = '&Float the embedded form'
+      ImageIndex = 1
+      OnClick = btnFloatClick
+    end
+    object miClear: TMenuItem
+      Caption = '&Clear activity'
+      ImageIndex = 2
+      OnClick = btnClearClick
+    end
+    object miPaste: TMenuItem
+      Caption = '&Paste into the Unicode page'
+      ImageIndex = 4
+      OnClick = PasteButtonClick
+    end
+    object N1: TMenuItem
+      Caption = '-'
+    end
+    object miGoTo: TMenuItem
+      Caption = '&Go to'
+    end
+    object N2: TMenuItem
+      Caption = '-'
+    end
+    object miDarkTitle: TMenuItem
+      Caption = '&Dark title bar'
+      ImageIndex = 6
+      OnClick = miDarkTitleClick
+    end
+    object miSharpIcons: TMenuItem
+      Caption = '&Icons drawn for this size'
+      Checked = True
+      GroupIndex = 1
+      RadioItem = True
+      OnClick = miIconsClick
+    end
+    object miEnlargedIcons: TMenuItem
+      Caption = 'Icons &enlarged from 16 px'
+      GroupIndex = 1
+      RadioItem = True
+      OnClick = miIconsClick
+    end
+    object N3: TMenuItem
+      Caption = '-'
+      GroupIndex = 1
+    end
+    object miNative: TMenuItem
+      Caption = 'Drawn by &Windows'
+      Checked = True
+      GroupIndex = 1
+      OnClick = miNativeClick
+    end
   end
 end

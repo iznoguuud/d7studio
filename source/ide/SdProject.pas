@@ -508,6 +508,15 @@ type
     { exception reports (TSdProject.ExceptionReports): SdDiag and D7StudioExceptions linked into the
       program from D7 Studio's resources, the VCL's handler taken when the program uses Forms }
     procedure LinkExceptionReports(Project: TSdProject; var Src: string);
+    { Run | Apply Form Changes of a Win32 program, package or library built with room for Edit and Continue: SdDiag
+      and D7StudioFormReload linked into it from D7 Studio's resources - a package's with its name after theirs
+      (D7StudioFormReload_Pkg1); False: no unit of the project has a form, and a program uses no Forms (nothing linked) }
+    function LinkFormReload(Project: TSdProject; var Src: string): Boolean;
+    { the runtime units Names (SdDiag, D7StudioExceptions, D7StudioFormReload) linked into the module from D7 Studio's
+      resources by LinkUnit, those already in its uses or contains clause left; Suffix after their names, in their
+      headings and uses clauses too }
+    procedure LinkRuntimeUnits(Project: TSdProject; var Src: string; const Names: array of string;
+      const Suffix: string = '');
     { after the last file of a compile, before the compiler runs (Prepare's end, else alone): the files of
       the folder it does not give the compiler deleted - dcc32 would find a unit's in the project source's
       folder -, with the units compiled from such copies (in their unit folder and beside the copy); the
@@ -5663,31 +5672,89 @@ begin
   DprAddUnit(Src, UnitName, Path, '', True);
 end;
 
-procedure TSdScratchBuild.LinkExceptionReports(Project: TSdProject; var Src: string);
+{ the program uses the VCL's forms }
+function DprUsesForms(Used: TStrings): Boolean;
+begin
+  Result := (Used.IndexOf('Forms') >= 0) or (Used.IndexOf('Vcl.Forms') >= 0);
+end;
+
+procedure TSdScratchBuild.LinkRuntimeUnits(Project: TSdProject; var Src: string; const Names: array of string;
+  const Suffix: string);
 const
-  { the units in their order, each with its resource of D7Studio.exe (D7StudioRes.rc) }
-  Units: array[0..1] of array[0..1] of string = (('SdDiag', 'D7SDIAG'), ('D7StudioExceptions', 'D7SEXCEPTIONS'));
+  { the units, each with its resource of D7Studio.exe (D7StudioRes.rc) }
+  Units: array[0..2] of array[0..1] of string = (('SdDiag', 'D7SDIAG'), ('D7StudioExceptions', 'D7SEXCEPTIONS'),
+    ('D7StudioFormReload', 'D7SFORMRELOAD'));
   Heading = 'unit D7StudioExceptions;';
 var
-  I: Integer;
+  I, J, K: Integer;
   Text: string;
   Used: TStringList;
 begin
   Used := TStringList.Create;
   try
     DprGetUnits(Src, Used, nil, nil);
-    for I := Low(Units) to High(Units) do
+    for I := Low(Names) to High(Names) do
     begin
-      Text := RcDataText(Units[I][1]);
-      if (Units[I][0] = 'D7StudioExceptions') and ((Used.IndexOf('Forms') >= 0) or (Used.IndexOf('Vcl.Forms') >= 0)) then
-        Text := StringReplace(Text, Heading, Heading + ' {$DEFINE D7S_VCL}', []);
-      LinkUnit(Src, Project.Dir, Units[I][0], Text);
+      { a unit another feature linked already }
+      if Used.IndexOf(Names[I] + Suffix) >= 0 then Continue;
+      for K := Low(Units) to High(Units) do
+        if Units[K][0] = Names[I] then
+        begin
+          Text := RcDataText(Units[K][1]);
+          if (Names[I] = 'D7StudioExceptions') and DprUsesForms(Used) then
+            Text := StringReplace(Text, Heading, Heading + ' {$DEFINE D7S_VCL}', []);
+          { the units' names in their headings and uses clauses with the suffix }
+          if Suffix <> '' then
+            for J := Low(Names) to High(Names) do
+            begin
+              Text := StringReplace(Text, ' ' + Names[J] + ';', ' ' + Names[J] + Suffix + ';', [rfReplaceAll]);
+              Text := StringReplace(Text, ' ' + Names[J] + ',', ' ' + Names[J] + Suffix + ',', [rfReplaceAll]);
+            end;
+          LinkUnit(Src, Project.Dir, Names[I] + Suffix, Text);
+          Used.Add(Names[I] + Suffix);
+        end;
     end;
   finally
     Used.Free;
   end;
 end;
 
+procedure TSdScratchBuild.LinkExceptionReports(Project: TSdProject; var Src: string);
+begin
+  LinkRuntimeUnits(Project, Src, ['SdDiag', 'D7StudioExceptions']);
+end;
+
+function TSdScratchBuild.LinkFormReload(Project: TSdProject; var Src: string): Boolean;
+var
+  I: Integer;
+  Suffix: string;
+  Used: TStringList;
+begin
+  Result := False;
+  for I := 0 to Project.UnitCount - 1 do
+    if Project.Units[I].HasForm then Result := True;
+  { a program that uses Forms without forms of its own: its unit starts those of the packages it is bound with }
+  if not Result and not Project.IsPackage and not Project.IsLibrary then
+  begin
+    Used := TStringList.Create;
+    try
+      DprGetUnits(Src, Used, nil, nil);
+      Result := DprUsesForms(Used);
+    finally
+      Used.Free;
+    end;
+  end;
+  if not Result then Exit;
+  { a package's units are its own: a unit may be in one of the process's modules with packages only }
+  Suffix := '';
+  if Project.IsPackage then
+  begin
+    Suffix := '_' + ChangeFileExt(ExtractFileName(Project.FileName), '');
+    for I := 2 to Length(Suffix) do
+      if not (Suffix[I] in ['A'..'Z', 'a'..'z', '0'..'9', '_']) then Suffix[I] := '_';
+  end;
+  LinkRuntimeUnits(Project, Src, ['SdDiag', 'D7StudioFormReload'], Suffix);
+end;
 procedure TSdScratchBuild.DropUnused;
 var
   I, J: Integer;

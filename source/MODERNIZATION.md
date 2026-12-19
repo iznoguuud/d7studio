@@ -19,11 +19,11 @@ Uninstalling D7 Studio gives Delphi 7 its own files back.
   version of the patch import `Utf8Mode`'s initialization, which Delphi 7's `rtl70.bpl` lacks: once
   Delphi 7's own files are back, build them again in Delphi 7.
 - **Opt-in where behaviour changes visibly.** Without `ModernMan` / `ModernManUtf8` a program
-  looks and behaves as with Delphi 7, plus the bug fixes, the modern file and folder dialogs and
-  the multi-monitor placement. Task dialogs need Common Controls 6, which comes with the manifest
-  units. Most features have a global switch back to Delphi 7's behaviour
-  (`UseLatestCommonDialogs`, `PerMonitorDpiScaling`, `DoubleBufferedViews`, `MainFormOnTaskbar`,
-  `NativeContextMenus` ...).
+  looks and behaves as with Delphi 7, plus the bug fixes, the modern file and folder dialogs,
+  Windows' own menus where a menu has icons, and the multi-monitor placement. Task dialogs need
+  Common Controls 6, which comes with the manifest units. Most features have a global switch back
+  to Delphi 7's behaviour (`UseLatestCommonDialogs`, `PerMonitorDpiScaling`, `DoubleBufferedViews`,
+  `MainFormOnTaskbar`, `NativeContextMenus`, `NativeMenuImages` ...).
 - **Delphi 7 Update 1.** The RTL/VCL is Borland's Update 1 (Delphi 7.1, build 8.1), changed. D7
   Studio's installer patches only a Delphi 7 whose runtime packages are Update 1's (`rtl70`,
   `vcl70`, `vcldb70` 7.0.8.1, `dbrtl70` 7.0.8.2; `vcldb70` 7.0.8.3 with the Database
@@ -223,8 +223,18 @@ nothing to add to a uses clause.
 - `Dialogs`: `TOpenDialog` / `TSaveDialog` show the Common Item Dialog, `MessageDlg` and
   `ShowMessage` show task dialogs (with Common Controls 6), centered on the active form and kept
   on its monitor unless a position is given; `TaskMessageDlg*`, `ExecuteFolderDialog`;
-  `UseLatestCommonDialogs`.
+  `UseLatestCommonDialogs`. `TFontDialog` opens on a face that is one weight of a family (a
+  variable font's Light or SemiBold, Segoe UI Semibold) with that weight selected.
 - `FileCtrl`: `SelectDirectory` shows the modern folder picker.
+- `Menus`: a menu whose items have icons - its `Images`, an item's `Bitmap` - is Windows' own menu
+  in its current style (Windows Vista and later), no longer drawn by the VCL in the style of
+  Windows 2000. Each icon goes to Windows with its transparency, at the size of the image list for
+  the form's DPI; Windows greys a disabled item's icon and shows its check mark or radio bullet in
+  place of a checked item's icon. A menu with `OwnerDraw`, an item with `OnDrawItem`,
+  `OnAdvancedDrawItem` or `OnMeasureItem`, and a `TMenuItem` class that overrides `DrawItem`,
+  `AdvancedDrawItem` or `MeasureItem` stay owner-drawn. `NativeMenuImages := False` brings back
+  Delphi 7's drawing; an item takes the switch when it is made, or when its menu's `Images` is
+  set again. `ImgList.CreateImageListBitmap` gives an image of a list as such a bitmap.
 - `ComCtrls`: list and tree views double-buffered with Windows Explorer's look; page controls
   switch pages without flicker.
 - `Forms`: `MainFormOnTaskbar`, the Windows 7 taskbar model. `crHandPoint` is Windows' own link

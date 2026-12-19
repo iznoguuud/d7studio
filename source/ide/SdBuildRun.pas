@@ -122,6 +122,9 @@ type
     FUnitDir: string;
     FStarted: Boolean;
     function CompileTarget(Warnings: TStrings; const Options: string; out HighText: Boolean): string;
+    { the compile is of a module that runs with room for Edit and Continue: Run's of a program - its shadow build
+      too -, any of a package or library; the room itself not in the shadow build }
+    function EncRoomWanted: Boolean;
     { the commands of the project's build event, their macros expanded; False when it has none, or the compile
       runs none (Syntax Check, a test host) }
     function EventCommands(Event: TSdBuildEvent; Commands: TStrings): Boolean;
@@ -1056,6 +1059,11 @@ end;
   a copy under others, or that changed or goes, loses its .dcu (TSdScratchBuild). The files the host does not
   hold are read only when they changed since the compile before (TCompileSources). The result is the project
   file to compile. }
+function TSdBuildJob.EncRoomWanted: Boolean;
+begin
+  Result := EncRoom and (ForDebug or FProject.IsPackage or FProject.IsLibrary) and (HostDir = '') and not SyntaxOnly and
+    FProject.EncRoom;
+end;
 function TSdBuildJob.CompileTarget(Warnings: TStrings; const Options: string; out HighText: Boolean): string;
 var
   I: Integer;
@@ -1138,11 +1146,19 @@ begin
     DprSetMainBlock(Src, TestRunnerCall);
     Copied := True;
   end
-  { the exception reports' units, from D7 Studio's resources, linked into the program }
-  else if P.ExceptionReports then
+  else
   begin
-    Scratch.LinkExceptionReports(P, Src);
-    Copied := True;
+    { the exception reports' units, from D7 Studio's resources, linked into the program }
+    if P.ExceptionReports then
+    begin
+      Scratch.LinkExceptionReports(P, Src);
+      Copied := True;
+    end;
+    { Apply Form Changes' unit in a program built with room for Edit and Continue, and in its shadow build, whose
+      code must lie as the running program's }
+    if EncRoomWanted and Scratch.LinkFormReload(P, Src) then
+      Copied := True;
+
   end;
   { the files of the compile before that this one does not give go, with their units (Prepare's end) }
   if Copied then Result := CompilerPath(Scratch.Prepare(P, Src))
@@ -1202,8 +1218,7 @@ begin
     Switches := Switches + ' -E' + Dir + ' -N' + Dir;
     Build := True;
   end;
-  Room := EncRoom and (ForDebug or P.IsPackage or P.IsLibrary) and (HostDir = '') and (ShadowDir = '') and
-    not SyntaxOnly and P.EncRoom;
+  Room := EncRoomWanted and (ShadowDir = '');
   { a package's or library's room comes with Run's debug information: what the patcher reads of the module }
   ModuleDebug := Room and not ForDebug;
   if ModuleDebug then Switches := Switches + ' -V -$D+ -$L+';

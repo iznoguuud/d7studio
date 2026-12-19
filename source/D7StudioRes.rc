@@ -15,6 +15,7 @@ BACKDROP RCDATA "backdrop.png"
 ABOUT RCDATA "about.jpg"
 /* the unit the Test Explorer links into a test host (SdTests.TestRunnerSource) */
 D7STESTRUNNER RCDATA "testing\\D7StudioTestRunner.pas"
-/* the units the compile links into a program with exception reports (TSdScratchBuild.LinkExceptionReports) */
+/* the units the compile links into a program (TSdScratchBuild.LinkRuntimeUnits): exception reports, Apply Form Changes */
 D7SDIAG RCDATA "runtime\\SdDiag.pas"
 D7SEXCEPTIONS RCDATA "runtime\\D7StudioExceptions.pas"
+D7SFORMRELOAD RCDATA "runtime\\D7StudioFormReload.pas"

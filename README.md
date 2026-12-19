@@ -105,7 +105,7 @@ Uninstalling takes the packages and library paths out again.
     compile without touching the sources; a Crash Reports window reads them back, the same crash's
     grouped, and names every frame from the map each build keeps in a build archive.
   - **Debugger**: Edit and Continue - code changed while the program stands applied to it, which goes
-    on with the new code and its state; remote debugging of programs on other computers down to Windows XP; the values of
+    on with the new code and its state, and forms changed in the designer given to the running program; remote debugging of programs on other computers down to Windows XP; the values of
     a stop at the lines' ends; visualizers for dates, colours, string lists, Variants, sets, lists
     and collections, streams and files, components and controls, event handlers, exceptions,
     interfaces, fonts and pictures, threads, window handles and messages, tree and list items,
@@ -147,7 +147,7 @@ Uninstalling takes the packages and library paths out again.
   The sources of both experts also build for RAD Studio's IDE, 32-bit and 64-bit, and follow its light or dark theme there.
 - **The modernized RTL/VCL**: programs built with it can run with UTF-8 as their code page, scale
   per monitor (per-monitor DPI awareness V2), use the current file and folder dialogs, task
-  dialogs and Windows' current look, show PNG images with their transparency (in form files as RAD
+  dialogs, Windows' own menus with icons and its current look, show PNG images with their transparency (in form files as RAD
   Studio keeps them), and call the Windows API up to Windows 11. Its string and
   memory routines are the Fastcode project's, as in later Delphi versions, its message dispatch
   is faster, and long-known Delphi 7 bugs are fixed - with thanks to Synopse's Enhanced Run-Time

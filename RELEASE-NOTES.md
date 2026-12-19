@@ -11,6 +11,35 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [2.2.4.0]
+
+> **Apply Form Changes.** What you change on a form in the Form Designer reaches the running Windows program, its
+> packages and libraries without building it again, its state kept.
+
+### Added
+
+- **Debugger**
+  - *Run ▸ Apply Form Changes* (Shift+Alt+F10) for Windows programs: what you changed on the forms in the Form Designer,
+    saved or not, given to the running program - its packages and libraries too - without building it again, its state
+    kept; also while it stands in the debugger, taken when it goes on. Needs *Reserve room for Edit and Continue*.
+
+### Changed
+
+- **RTL/VCL**
+  - Menus with icons are Windows' own menus in its current style, no longer drawn in the style of Windows 2000; a
+    checked item shows Windows' check mark, a disabled one a greyed icon. Owner-drawn menus stay as they are;
+    `NativeMenuImages := False` brings back the old drawing.
+- **Demos**
+  - ModernDemo: the Look page has a menu with icons - a button, and a right click on the list or the tree -, with a
+    submenu, a checked item, radio items that switch its icons, and Delphi 7's drawing to compare.
+
+### Fixed
+
+- **RTL/VCL**
+  - Font dialog: a font whose face is one weight of a family - a variable font's Light, Medium or SemiBold, Segoe UI
+    Semibold - opens selected again, at its weight; the face list was empty and OK refused the font.
+  - Tree views on Windows XP: the area where no item is drawn is erased again; it showed what was on the screen before.
+
 ## [2.2.3.1]
 
 > **Event handlers deleted from the code.** A save or a compile asks, as Delphi 7 does, whether to remove the reference
@@ -2495,7 +2524,8 @@ The first release.
   - Updates in place, keeping the settings.
   - Installs Microsoft's WinHelp viewer for Delphi 7's help.
 
-[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v2.2.3.1...HEAD
+[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v2.2.4.0...HEAD
+[2.2.4.0]: https://github.com/iznoguuud/d7studio/compare/v2.2.3.1...v2.2.4.0
 [2.2.3.1]: https://github.com/iznoguuud/d7studio/compare/v2.2.3.0...v2.2.3.1
 [2.2.3.0]: https://github.com/iznoguuud/d7studio/compare/v2.2.2.4...v2.2.3.0
 [2.2.2.4]: https://github.com/iznoguuud/d7studio/compare/v2.2.2.3...v2.2.2.4

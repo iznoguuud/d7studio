@@ -20,7 +20,7 @@ unit SdDroidForms;
 interface
 
 uses
-  SysUtils, Classes, SdDfmText;
+  SysUtils, Classes, SdDfmText, SdFormDelta;
 
 type
   { a file of the APK's assets: its name is the list's string }
@@ -461,7 +461,7 @@ begin
       if P.Item >= 0 then Continue;
       Path := P.Path;
       if IsSkipped(Path, Root) then Continue;
-      if (Old <> nil) and (Old.FindProp(P.Path) <> nil) and (Trim(Old.FindProp(P.Path).Raw) = Trim(P.Raw)) then Continue;
+      if (Old <> nil) and not PropChanged(P, Old) then Continue;
       if L.Reload and Root and SameText(Path, 'Visible') then Continue;
       if Target <> '' then Path := Target + '.' + Path;
       case P.Kind of
@@ -744,59 +744,6 @@ begin
   end;
 end;
 
-{ the named objects under Obj by the path a statement of the form reaches them by (Base: the inline frame they are in,
-  '' the form's own), each with its parent's path, class and kind in Shape ('path=parent:class:kind') }
-procedure ObjectMap(Obj: TDfmObject; const Base, Parent: string; Map, Shape: TStrings);
-var
-  I: Integer;
-  C: TDfmObject;
-  Target: string;
-begin
-  for I := 0 to Obj.Children.Count - 1 do
-  begin
-    C := Obj.Children[I];
-    if C.Name = '' then Continue;
-    if Base = '' then Target := C.Name else Target := Base + '.' + C.Name;
-    Map.AddObject(Target, C);
-    Shape.Add(Target + '=' + Parent + ':' + C.ClassName + ':' + IntToStr(Ord(C.Kind)));
-    if C.Kind = dokInline then ObjectMap(C, Target, Target, Map, Shape)
-    else ObjectMap(C, Base, Target, Map, Shape);
-  end;
-end;
-
-{ why New's properties cannot be given to the running object that Old made (nil: it had none of the text's, a frame's
-  component the form did not change before): a property back at its default, a picture, an event's other handler }
-function ReloadProblem(Old, New: TDfmObject; const Target: string): string;
-var
-  I: Integer;
-  P, Q: TDfmProp;
-begin
-  Result := '';
-  if Old <> nil then
-    for I := 0 to Old.Props.Count - 1 do
-    begin
-      P := Old.Props[I];
-      if (P.Item < 0) and (New.FindProp(P.Path) = nil) and not IsSkipped(P.Path, Old.Parent = nil) then
-      begin
-        Result := Format('%s.%s is set back to its default', [Target, P.Path]);
-        Exit;
-      end;
-    end;
-  for I := 0 to New.Props.Count - 1 do
-  begin
-    P := New.Props[I];
-    if P.Item >= 0 then Continue;
-    Q := nil;
-    if Old <> nil then Q := Old.FindProp(P.Path);
-    if (Q <> nil) and (Trim(Q.Raw) = Trim(P.Raw)) then Continue;
-    if (P.Kind = dvkBinary) and not SameText(P.Path, 'Items.Data') then
-      Result := Format('%s.%s has another picture', [Target, P.Path])
-    else if (P.Kind = dvkName) and SameText(Copy(P.Path, 1, 2), 'On') then
-      Result := Format('%s.%s calls another method', [Target, P.Path]);
-    if Result <> '' then Exit;
-  end;
-end;
-
 { the statements that give the objects under Obj, as New's text has them, what changed from the objects of Olds (the
   running program's, by ObjectMap's paths) - all the text gives them when Full, and in a frame of Frames }
 function ReloadObjects(Obj: TDfmObject; const Base: string; Olds: TStringList; Frames: TStrings; Full: Boolean;
@@ -827,86 +774,25 @@ end;
 
 function DfmReloadText(const OldDfm, NewDfm: string; Frames: TStrings; out FormClass, Why, Err: string): string;
 var
-  OldD, NewD: TDfmText;
-  OldMap, NewMap, OldShape, NewShape: TStringList;
+  D: TFormDelta;
   L: TLoaderText;
-  I, K: Integer;
-  Name: string;
-  C: TDfmObject;
 begin
   Result := '';
-  FormClass := '';
-  Why := '';
-  Err := '';
-  OldD := TDfmText.Create(OldDfm);
-  NewD := TDfmText.Create(NewDfm);
-  OldMap := TStringList.Create;
-  NewMap := TStringList.Create;
-  OldShape := TStringList.Create;
-  NewShape := TStringList.Create;
+  D := TFormDelta.Create(OldDfm, NewDfm, fpAndroid, IsSkipped);
   L.Names := TStringList.Create;
   try
-    if not NewD.Valid or (NewD.Root = nil) then
-    begin
-      Err := Format('The form''s text cannot be read (line %d)', [NewD.ErrorLine]);
-      Exit;
-    end;
-    FormClass := NewD.Root.ClassName;
-    if not OldD.Valid or (OldD.Root = nil) or not SameText(OldD.Root.ClassName, FormClass) then
-    begin
-      Why := Format('the form %s is another form now', [NewD.Root.Name]);
-      Exit;
-    end;
-    OldMap.CaseSensitive := False;
-    NewMap.CaseSensitive := False;
-    ObjectMap(OldD.Root, '', NewD.Root.Name, OldMap, OldShape);
-    ObjectMap(NewD.Root, '', NewD.Root.Name, NewMap, NewShape);
-    OldMap.Sorted := True;
-    NewMap.Sorted := True;
-    { the same components where they were: a frame's own may appear in the text or not (only what the form changes) }
-    for I := 0 to NewShape.Count - 1 do
-    begin
-      Name := NewShape.Names[I];
-      C := TDfmObject(NewMap.Objects[NewMap.IndexOf(Name)]);
-      if OldShape.IndexOfName(Name) < 0 then
-      begin
-        if not C.InFrame then Why := Format('%s was added', [Name]);
-      end
-      else if not SameText(OldShape.Values[Name], NewShape.Values[Name]) then
-        Why := Format('%s is now a %s or in another place', [Name, C.ClassName]);
-      if Why <> '' then Exit;
-    end;
-    for I := 0 to OldShape.Count - 1 do
-      if NewShape.IndexOfName(OldShape.Names[I]) < 0 then
-      begin
-        Name := OldShape.Names[I];
-        if TDfmObject(OldMap.Objects[OldMap.IndexOf(Name)]).InFrame then
-          Why := Format('the form no longer changes %s', [Name])
-        else
-          Why := Format('%s was removed', [Name]);
-        Exit;
-      end;
-    Why := ReloadProblem(OldD.Root, NewD.Root, NewD.Root.Name);
-    for I := 0 to NewMap.Count - 1 do
-      if Why = '' then
-      begin
-        C := nil;
-        if OldMap.Find(NewMap[I], K) then C := TDfmObject(OldMap.Objects[K]);
-        Why := ReloadProblem(C, TDfmObject(NewMap.Objects[I]), NewMap[I]);
-      end;
-    if Why <> '' then Exit;
-    StartLoader(NewD, nil, True, L);
-    Result := Assignments(NewD.Root, '', True, L, OldD.Root);
-    if RootClientSize(NewD.Root) <> RootClientSize(OldD.Root) then Result := Result + RootClientSize(NewD.Root);
-    Result := OneLine(Result + ReloadObjects(NewD.Root, '', OldMap, Frames, False, L) + L.Late);
+    FormClass := D.FormClass;
+    Why := D.Why;
+    Err := D.Err;
+    if (Why <> '') or (Err <> '') then Exit;
+    StartLoader(D.NewText, nil, True, L);
+    Result := Assignments(D.NewText.Root, '', True, L, D.OldText.Root);
+    if RootClientSize(D.NewText.Root) <> RootClientSize(D.OldText.Root) then
+      Result := Result + RootClientSize(D.NewText.Root);
+    Result := OneLine(Result + ReloadObjects(D.NewText.Root, '', D.OldMap, Frames, False, L) + L.Late);
   finally
     L.Names.Free;
-    NewShape.Free;
-    OldShape.Free;
-    NewMap.Free;
-    OldMap.Free;
-    NewD.Free;
-    OldD.Free;
+    D.Free;
   end;
 end;
 end.

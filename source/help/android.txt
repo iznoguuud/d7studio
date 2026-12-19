@@ -49,7 +49,7 @@ A console program's `Writeln` lines show on the device's screen and in Android's
 @title Applying form changes to a running program
 @where Run|Apply Form Changes
 @keywords Apply Form Changes command; form changes, applying while the program runs; Android programs, changing forms while they run; forms, changing while the program runs
-@see android_first; android_forms; edit_continue
+@see android_first; android_forms; edit_continue; form_changes
 
 While your Android program runs on the device - started by Run or Run Without Debugging -, you can change its forms in the Form Designer and see the changes in the program at once, without building and installing it again: choose Run|Apply Form Changes (Shift+Alt+F10). The program keeps its state - what was typed, checked or chosen stays -, and its forms change where they are.
 

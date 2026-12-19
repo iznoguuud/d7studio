@@ -26,7 +26,7 @@ interface
 
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, Dialogs, StdCtrls, ComCtrls,
-  ExtCtrls, ToolWin, ImgList, DemoFacts, DemoGauge, DemoPanel;
+  ExtCtrls, ToolWin, ImgList, Menus, DemoFacts, DemoGauge, DemoPanel;
 
 type
   { The panels of this form whose Tag is 1 are cards: white, with rounded corners and a light grey
@@ -104,6 +104,8 @@ type
     PictureSave: TButton;
     TitleCard: TPanel;
     DarkTitle: TCheckBox;
+    MenuNote: TLabel;
+    MenuButton: TButton;
     SystemPage: TPanel;
     SystemCard: TPanel;
     SystemTitle: TLabel;
@@ -112,6 +114,19 @@ type
     Images: TImageList;
     OpenDialog: TOpenDialog;
     SaveDialog: TSaveDialog;
+    DemoMenu: TPopupMenu;
+    miRefresh: TMenuItem;
+    miFloat: TMenuItem;
+    miClear: TMenuItem;
+    miPaste: TMenuItem;
+    N1: TMenuItem;
+    miGoTo: TMenuItem;
+    N2: TMenuItem;
+    miDarkTitle: TMenuItem;
+    miSharpIcons: TMenuItem;
+    miEnlargedIcons: TMenuItem;
+    N3: TMenuItem;
+    miNative: TMenuItem;
     procedure FormCreate(Sender: TObject);
     procedure FormShow(Sender: TObject);
     procedure NavClick(Sender: TObject);
@@ -135,6 +150,11 @@ type
     procedure PictureBoxPaint(Sender: TObject);
     procedure PictureOpenClick(Sender: TObject);
     procedure PictureSaveClick(Sender: TObject);
+    procedure MenuButtonClick(Sender: TObject);
+    procedure DemoMenuPopup(Sender: TObject);
+    procedure miDarkTitleClick(Sender: TObject);
+    procedure miIconsClick(Sender: TObject);
+    procedure miNativeClick(Sender: TObject);
   private
     FPicture: TPngImage;
     FDisplayFacts: TFactsFrame;
@@ -149,6 +169,7 @@ type
     procedure ShowFacts;
     procedure MakePicture;
     procedure ShowPicture(const Source: string);
+    procedure GoToClick(Sender: TObject);
     procedure CMDpiChanged(var Message: TMessage); message CM_DPICHANGED;
     procedure WMExitSizeMove(var Message: TMessage); message WM_EXITSIZEMOVE;
   public
@@ -281,14 +302,22 @@ begin
   FPicture.Free;
 end;
 
-{ The sidebar's entry of Areas[Index], and its rows in the Look page's list and tree. }
+{ The sidebar's entry of Areas[Index], its rows in the Look page's list and tree, and its item in the
+  menu's Go to. }
 procedure TMainForm.AddArea(Index: Integer);
 var
   Units: TStringList;
   Root: TTreeNode;
+  Item: TMenuItem;
   I: Integer;
 begin
   Nav.Items.Add(Areas[Index].Title);
+  Item := TMenuItem.Create(Self);
+  Item.Caption := Areas[Index].Title;
+  Item.ImageIndex := icoDisplay + Index;
+  Item.Tag := Index;
+  Item.OnClick := GoToClick;
+  miGoTo.Add(Item);
   with AreaList.Items.Add do
   begin
     Caption := Areas[Index].Title;
@@ -653,6 +682,66 @@ end;
 procedure TMainForm.DarkTitleClick(Sender: TObject);
 begin
   SetWindowDarkMode(Handle, DarkTitle.Checked);
+end;
+
+{ ---- Look: a menu with icons ---- }
+
+{ Modernized: a menu whose items have icons is Windows' own menu, drawn in its current style - the
+  icons handed to it with their transparency, at the size of the menu's image list for this DPI.
+  Windows greys the icon of a disabled item (Paste, while the clipboard holds no text) and shows
+  its check mark in place of a checked item's icon (Dark title bar). Delphi 7 drew such menus
+  itself, in the style of Windows 2000 (Menus.NativeMenuImages). }
+procedure TMainForm.MenuButtonClick(Sender: TObject);
+var
+  P: TPoint;
+begin
+  P := MenuButton.ClientToScreen(Point(0, MenuButton.Height));
+  DemoMenu.Popup(P.X, P.Y);
+end;
+
+{ the items' states, as the menu opens }
+procedure TMainForm.DemoMenuPopup(Sender: TObject);
+begin
+  miPaste.Enabled := Clipboard.HasFormat(CF_TEXT);
+  miDarkTitle.Checked := DarkTitle.Checked;
+  miSharpIcons.Checked := DemoMenu.Images = SetImages;
+  miEnlargedIcons.Checked := DemoMenu.Images = Images;
+  miNative.Checked := NativeMenuImages;
+end;
+
+procedure TMainForm.GoToClick(Sender: TObject);
+begin
+  Nav.ItemIndex := TMenuItem(Sender).Tag;
+  ShowArea(Nav.ItemIndex);
+end;
+
+procedure TMainForm.miDarkTitleClick(Sender: TObject);
+begin
+  { the check box's OnClick sets the title bar }
+  DarkTitle.Checked := not DarkTitle.Checked;
+end;
+
+{ The menu's icons from the list drawn for each size, or from the one enlarged from 16 px - the
+  Display page's two lists. A new image list makes the items again with its icons. }
+procedure TMainForm.miIconsClick(Sender: TObject);
+begin
+  if Sender = miSharpIcons then
+    DemoMenu.Images := SetImages
+  else
+    DemoMenu.Images := Images;
+  AddLog('The menu''s icons: ' + StripHotkey(TMenuItem(Sender).Caption));
+end;
+
+{ Windows' menus or Delphi 7's drawing, for comparison: NativeMenuImages is the program's, and an
+  item takes it when it is made again - setting the image list remakes the menu's items. }
+procedure TMainForm.miNativeClick(Sender: TObject);
+begin
+  NativeMenuImages := not NativeMenuImages;
+  DemoMenu.Images := DemoMenu.Images;
+  if NativeMenuImages then
+    AddLog('The menu is drawn by Windows')
+  else
+    AddLog('The menu is drawn as Delphi 7 drew it');
 end;
 
 { Modernized: PNG images (Graphics.TPngImage). The picture is drawn in code - a blue disc whose edge
