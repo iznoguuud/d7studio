@@ -11,6 +11,17 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [2.2.4.1]
+
+> **Frames' non-visual components.** A frame placed on a form shows the tiles of its non-visual components there, to
+> select and move as in Delphi 7.
+
+### Fixed
+
+- **Form designer**
+  - The non-visual components of a frame placed on a form showed no tile there: they now appear on the frame, and can be
+    selected and moved as in Delphi 7.
+
 ## [2.2.4.0]
 
 > **Apply Form Changes.** What you change on a form in the Form Designer reaches the running Windows program, its
@@ -2524,7 +2535,8 @@ The first release.
   - Updates in place, keeping the settings.
   - Installs Microsoft's WinHelp viewer for Delphi 7's help.
 
-[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v2.2.4.0...HEAD
+[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v2.2.4.1...HEAD
+[2.2.4.1]: https://github.com/iznoguuud/d7studio/compare/v2.2.4.0...v2.2.4.1
 [2.2.4.0]: https://github.com/iznoguuud/d7studio/compare/v2.2.3.1...v2.2.4.0
 [2.2.3.1]: https://github.com/iznoguuud/d7studio/compare/v2.2.3.0...v2.2.3.1
 [2.2.3.0]: https://github.com/iznoguuud/d7studio/compare/v2.2.2.4...v2.2.3.0

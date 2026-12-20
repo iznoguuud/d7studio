@@ -489,6 +489,7 @@ type
     procedure HandleDrag(Handle: TObject; Msg: Cardinal; const ScreenPt: TPoint);
     function IsNonVisual(C: TComponent): Boolean;
     function TileShown(C: TComponent): Boolean;
+    function TileBounds(C: TComponent): TRect;
     function GetSelection(Index: Integer): TPersistent;
     function NewModule(const AName: string): TComponent;
     function SplitModule(const DfmText: string; Module: TComponent; var ModuleText: string): string;
@@ -1000,7 +1001,8 @@ begin
   Result := GetWindowLong(W, GWL_STYLE) and WS_VISIBLE <> 0;
 end;
 
-{ the place of a non-visual component on the form (DesignInfo: x in the low, y in the high word) }
+{ the place of a non-visual component in its owner - the form, or a placed frame (DesignInfo: x in
+  the low, y in the high word) }
 function DesignPos(C: TComponent): TPoint;
 begin
   Result := Point(Smallint(LongRec(C.DesignInfo).Lo), Smallint(LongRec(C.DesignInfo).Hi));
@@ -4511,18 +4513,39 @@ end;
 
 { a component that is being freed has no tile any more (Notification updates the helpers while
   it is still among the root's components) }
-function TFormDesigner.IsNonVisual(C: TComponent): Boolean;
+function NonVisual(C: TComponent): Boolean;
 begin
-  Result := (C <> nil) and (C <> FRoot) and not (csDestroying in C.ComponentState) and
-    not (C is TControl) and not C.HasParent and (C.Owner = FRoot);
+  Result := not (csDestroying in C.ComponentState) and not (C is TControl) and not C.HasParent;
 end;
 
-{ a non-visual component whose tile is on the form: none while Show non-visual components is off -
-  such a component is chosen in the Object TreeView or the Object Inspector, and no handles, drag,
-  rubber band or arrow key reaches it }
+function TFormDesigner.IsNonVisual(C: TComponent): Boolean;
+begin
+  Result := (C <> nil) and (C <> FRoot) and (C.Owner = FRoot) and NonVisual(C);
+end;
+
+{ a non-visual component whose tile is on the form: the root's, or a placed frame's while the frame
+  shows (not on a hidden page). None while Show non-visual components is off - such a component is
+  chosen in the Object TreeView or the Object Inspector, and no handles, drag, rubber band or arrow
+  key reaches it }
 function TFormDesigner.TileShown(C: TComponent): Boolean;
 begin
-  Result := DesignEnv.ShowNonVisual and IsNonVisual(C);
+  Result := DesignEnv.ShowNonVisual and (IsNonVisual(C) or
+    (InFrameInstance(C) and NonVisual(C) and TWinControl(C.Owner).Showing));
+end;
+
+{ a tile's bounds in the root: its place in its owner, a placed frame's from the frame's client
+  origin }
+function TFormDesigner.TileBounds(C: TComponent): TRect;
+var
+  At, O: TPoint;
+begin
+  At := DesignPos(C);
+  if C.Owner <> FRoot then
+  begin
+    O := TWinControl(C.Owner).ClientToScreen(Point(0, 0));
+    with RootOrigin do At := Point(At.X + O.X - X, At.Y + O.Y - Y);
+  end;
+  Result := Bounds(At.X, At.Y, IconSize, IconSize);
 end;
 
 { ---------------------------------------------------------------- helper windows }
@@ -4674,6 +4697,7 @@ var
   At: TPoint;
   CapDC: HDC;
   OldFont: HFONT;
+  Designed: TList;
 
   { the next handle; a new one made at X, Y (SetVisible shows it on top) }
   function NextHandle: TGrabHandle;
@@ -4728,56 +4752,62 @@ begin
     ClearHelpers;
     FHelperParent := Parent;
   end;
-  { non-visual component tiles }
+  { non-visual component tiles: the root's and its placed frames' }
   IIdx := 0;
-  for I := 0 to FRoot.ComponentCount - 1 do
-  begin
-    C := FRoot.Components[I];
-    if not TileShown(C) then Continue;
-    if IIdx < FIcons.Count then
-      Icon := TCompIcon(FIcons[IIdx])
-    else
+  Designed := TList.Create;
+  try
+    GetDesignedComponents(Designed);
+    for I := 0 to Designed.Count - 1 do
     begin
-      Icon := TCompIcon.Create(Parent);
-      Icon.FDesigner := Self;
-      FIcons.Add(Icon);
-    end;
-    Inc(IIdx);
-    if Icon.FComponent <> C then
-    begin
-      Icon.FComponent := C;
-      Icon.Invalidate;
-    end;
-    At := DesignPos(C);
-    Icon.SetBounds(At.X, At.Y, IconSize, IconSize);
-    Icon.SetVisible(True);
-    { the name: centred under the tile, 2 px below it (Delphi 7, "Show component captions") }
-    if DesignEnv.ShowCaptions and (C.Name <> '') then
-    begin
-      if Icon.FCaption = nil then
+      C := TComponent(Designed[I]);
+      if not TileShown(C) then Continue;
+      if IIdx < FIcons.Count then
+        Icon := TCompIcon(FIcons[IIdx])
+      else
       begin
-        Icon.FCaption := TCompCaption.Create(Parent);
-        Icon.FCaption.FDesigner := Self;
-        Icon.FCaption.FIcon := Icon;
+        Icon := TCompIcon.Create(Parent);
+        Icon.FDesigner := Self;
+        FIcons.Add(Icon);
       end;
-      { measured when the name or the font changes, not at each update }
-      if (Icon.FCaption.FText <> C.Name) or (Icon.FCaption.FFont <> UIFont.Handle) then
+      Inc(IIdx);
+      if Icon.FComponent <> C then
       begin
-        Icon.FCaption.FText := C.Name;
-        Icon.FCaption.FFont := UIFont.Handle;
-        CapDC := GetDC(0);
-        OldFont := SelectObject(CapDC, Icon.FCaption.FFont);
-        GetTextExtentPoint32(CapDC, PChar(C.Name), Length(C.Name), Icon.FCaption.FSize);
-        SelectObject(CapDC, OldFont);
-        ReleaseDC(0, CapDC);
-        Icon.FCaption.Invalidate;
+        Icon.FComponent := C;
+        Icon.Invalidate;
       end;
-      with Icon.FCaption.FSize do
-        Icon.FCaption.SetBounds(At.X + (IconSize - cx) div 2, At.Y + IconSize + 2, cx, cy);
-      Icon.FCaption.SetVisible(True);
-    end
-    else if Icon.FCaption <> nil then
-      FreeAndNil(Icon.FCaption);
+      At := TileBounds(C).TopLeft;
+      Icon.SetBounds(At.X, At.Y, IconSize, IconSize);
+      Icon.SetVisible(True);
+      { the name: centred under the tile, 2 px below it (Delphi 7, "Show component captions") }
+      if DesignEnv.ShowCaptions and (C.Name <> '') then
+      begin
+        if Icon.FCaption = nil then
+        begin
+          Icon.FCaption := TCompCaption.Create(Parent);
+          Icon.FCaption.FDesigner := Self;
+          Icon.FCaption.FIcon := Icon;
+        end;
+        { measured when the name or the font changes, not at each update }
+        if (Icon.FCaption.FText <> C.Name) or (Icon.FCaption.FFont <> UIFont.Handle) then
+        begin
+          Icon.FCaption.FText := C.Name;
+          Icon.FCaption.FFont := UIFont.Handle;
+          CapDC := GetDC(0);
+          OldFont := SelectObject(CapDC, Icon.FCaption.FFont);
+          GetTextExtentPoint32(CapDC, PChar(C.Name), Length(C.Name), Icon.FCaption.FSize);
+          SelectObject(CapDC, OldFont);
+          ReleaseDC(0, CapDC);
+          Icon.FCaption.Invalidate;
+        end;
+        with Icon.FCaption.FSize do
+          Icon.FCaption.SetBounds(At.X + (IconSize - cx) div 2, At.Y + IconSize + 2, cx, cy);
+        Icon.FCaption.SetVisible(True);
+      end
+      else if Icon.FCaption <> nil then
+        FreeAndNil(Icon.FCaption);
+    end;
+  finally
+    Designed.Free;
   end;
   while FIcons.Count > IIdx do
   begin
@@ -4815,8 +4845,7 @@ begin
     end
     else if (P is TComponent) and TileShown(TComponent(P)) then
     begin
-      At := DesignPos(TComponent(P));
-      R := Bounds(At.X, At.Y, IconSize, IconSize);
+      R := TileBounds(TComponent(P));
       for K := 0 to 3 do PlaceHandle(2 * K, P, R, False);
     end;
   end;
@@ -6142,7 +6171,6 @@ end;
 procedure TFormDesigner.FinishRubber(const ScreenPt: TPoint);
 var
   R, CR, X: TRect;
-  At: TPoint;
   L: TList;
   I: Integer;
   C: TControl;
@@ -6165,12 +6193,8 @@ begin
     end;
     if FDragContainer = FForm then
       for I := 0 to FRoot.ComponentCount - 1 do
-        if TileShown(FRoot.Components[I]) then
-        begin
-          At := DesignPos(FRoot.Components[I]);
-          CR := Bounds(At.X, At.Y, IconSize, IconSize);
-          if IntersectRect(X, CR, R) then L.Add(FRoot.Components[I]);
-        end;
+        if TileShown(FRoot.Components[I]) and IntersectRect(X, TileBounds(FRoot.Components[I]), R) then
+          L.Add(FRoot.Components[I]);
     if L.Count > 0 then SelectList(L) else Select(FDragContainer);
   finally
     L.Free;
