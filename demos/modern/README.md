@@ -36,7 +36,10 @@ each page a few cards, and the activity at the bottom.
   a menu that Windows draws, icons included: *Paste* is greyed while the clipboard holds no text,
   *Dark title bar* shows Windows' check mark in place of its icon, the two radio items take the
   menu's icons from either list of the Display page, and *Drawn by Windows* switches to the drawing
-  of Delphi 7 for comparison.
+  of Delphi 7 for comparison. The tool bar's buttons and the Look page's controls have hints: they
+  look like Windows' tooltips - rounded on Windows 11, their font at the scale of the monitor - and
+  screen readers such as Narrator read them as tooltips. *Tooltips like Windows' own*, in the same
+  menu, switches them to Delphi 7's drawing for comparison.
 - **System.** The real Windows version, the program's code page, the memory FastMM4 has given out,
   a SHA-256 and random bytes from Windows' cryptography, and every monitor with its DPI and work
   area. *Refresh* measures again.

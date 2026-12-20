@@ -11,6 +11,28 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [2.2.4.2]
+
+> **Tooltips like Windows' own.** The hints of programs built on the modernized RTL/VCL look like Windows'
+> tooltips, and screen readers read them as tooltips.
+
+### Changed
+
+- **RTL/VCL**
+  - Hints look like Windows' tooltips - the theme's tooltip and its padding, rounded corners on Windows 11, the font at
+    the monitor's scale - and screen readers read them as tooltips. A hint colour of the program's own, or a hint
+    window class that paints itself, keeps the old drawing.
+- **Demos**
+  - ModernDemo: hints on the tool bar and the Look page, and *Tooltips like Windows' own* in the Look page's menu to
+    compare them with Delphi 7's drawing.
+
+### Fixed
+
+- **RTL/VCL**
+  - A form centred on its owner or the main form (`poOwnerFormCenter`, `poMainFormCenter`) is centred on it on every
+    monitor, and stays on that monitor at its edge; on a monitor left of or above the primary one it went to that
+    monitor's edge.
+
 ## [2.2.4.1]
 
 > **Frames' non-visual components.** A frame placed on a form shows the tiles of its non-visual components there, to
@@ -2535,7 +2557,8 @@ The first release.
   - Updates in place, keeping the settings.
   - Installs Microsoft's WinHelp viewer for Delphi 7's help.
 
-[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v2.2.4.1...HEAD
+[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v2.2.4.2...HEAD
+[2.2.4.2]: https://github.com/iznoguuud/d7studio/compare/v2.2.4.1...v2.2.4.2
 [2.2.4.1]: https://github.com/iznoguuud/d7studio/compare/v2.2.4.0...v2.2.4.1
 [2.2.4.0]: https://github.com/iznoguuud/d7studio/compare/v2.2.3.1...v2.2.4.0
 [2.2.3.1]: https://github.com/iznoguuud/d7studio/compare/v2.2.3.0...v2.2.3.1

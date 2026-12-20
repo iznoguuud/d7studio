@@ -238,9 +238,10 @@ file, describes them in full: every feature, its switches and what to know. In s
   forms load in both.
 - **Current dialogs and look.** The Common Item Dialog for `TOpenDialog` / `TSaveDialog`, task
   dialogs for `MessageDlg`, the modern folder picker, Explorer-style list and tree views, menus with
-  icons drawn by Windows in its current style, and the Windows 7 taskbar model.
-- **Several monitors.** Hints, drop-down lists and `poDesktopCenter` respect each monitor's work
-  area.
+  icons drawn by Windows in its current style, hints that look like Windows' tooltips and that screen
+  readers read as tooltips, and the Windows 7 taskbar model.
+- **Several monitors.** Hints, drop-down lists, `poDesktopCenter` and forms centred on their owner
+  or the main form respect each monitor's work area.
 - **Windows API.** Fixed Delphi 7 bindings, the Vista to 11 additions in the existing API units,
   and new units: `ShellScaling`, `DwmApi`, `WindowsEx`, `WinSock2`, `ShLwApi`, `BCrypt`,
   `WtsApi32`, `PowrProf`, `UserEnv`.

@@ -14,6 +14,7 @@ object MainForm: TMainForm
   Font.Style = []
   OldCreateOrder = False
   Position = poScreenCenter
+  ShowHint = True
   OnCreate = FormCreate
   OnShow = FormShow
   PixelsPerInch = 96
@@ -38,6 +39,7 @@ object MainForm: TMainForm
       Top = 0
       AutoSize = True
       Caption = 'Refresh'
+      Hint = 'Measure the facts of the Display and System pages again'
       ImageIndex = 0
       OnClick = btnRefreshClick
     end
@@ -46,6 +48,7 @@ object MainForm: TMainForm
       Top = 0
       AutoSize = True
       Caption = 'Float'
+      Hint = 'Put the embedded form into a window of its own, or back onto its card'
       ImageIndex = 1
       OnClick = btnFloatClick
     end
@@ -54,6 +57,7 @@ object MainForm: TMainForm
       Top = 0
       AutoSize = True
       Caption = 'Clear activity'
+      Hint = 'Empty the list of what happened'
       ImageIndex = 2
       OnClick = btnClearClick
     end
@@ -62,6 +66,7 @@ object MainForm: TMainForm
       Top = 0
       AutoSize = True
       Caption = 'Display settings'
+      Hint = 'Open Windows'#39' display settings, where each monitor'#39's scale is set'
       ImageIndex = 3
       OnClick = btnSettingsClick
     end
@@ -814,6 +819,7 @@ object MainForm: TMainForm
           Width = 148
           Height = 19
           Caption = 'Dark title bar'
+          Hint = 'The title bar in Windows'#39' dark colours'
           TabOrder = 0
           OnClick = DarkTitleClick
         end
@@ -839,6 +845,9 @@ object MainForm: TMainForm
           Width = 148
           Height = 28
           Caption = 'Menu with icons...'
+          Hint =
+            'A menu that Windows draws, icons included. Its last items switch' +
+            ' the menus and the tooltips to Delphi 7'#39's drawing, for comparison.'
           TabOrder = 1
           OnClick = MenuButtonClick
         end
@@ -974,6 +983,12 @@ object MainForm: TMainForm
       Checked = True
       GroupIndex = 1
       OnClick = miNativeClick
+    end
+    object miNativeHints: TMenuItem
+      Caption = '&Tooltips like Windows'#39' own'
+      Checked = True
+      GroupIndex = 1
+      OnClick = miNativeHintsClick
     end
   end
 end

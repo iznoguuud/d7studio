@@ -127,6 +127,7 @@ type
     miEnlargedIcons: TMenuItem;
     N3: TMenuItem;
     miNative: TMenuItem;
+    miNativeHints: TMenuItem;
     procedure FormCreate(Sender: TObject);
     procedure FormShow(Sender: TObject);
     procedure NavClick(Sender: TObject);
@@ -155,6 +156,7 @@ type
     procedure miDarkTitleClick(Sender: TObject);
     procedure miIconsClick(Sender: TObject);
     procedure miNativeClick(Sender: TObject);
+    procedure miNativeHintsClick(Sender: TObject);
   private
     FPicture: TPngImage;
     FDisplayFacts: TFactsFrame;
@@ -707,6 +709,7 @@ begin
   miSharpIcons.Checked := DemoMenu.Images = SetImages;
   miEnlargedIcons.Checked := DemoMenu.Images = Images;
   miNative.Checked := NativeMenuImages;
+  miNativeHints.Checked := Application.HintColor = clInfoBk;
 end;
 
 procedure TMainForm.GoToClick(Sender: TObject);
@@ -742,6 +745,24 @@ begin
     AddLog('The menu is drawn by Windows')
   else
     AddLog('The menu is drawn as Delphi 7 drew it');
+end;
+
+{ Modernized: the hints - the tool bar's buttons, the Look page's controls - look like Windows'
+  tooltips: the theme's tooltip, its padding and text colour, rounded corners on Windows 11, and
+  screen readers read them as tooltips. A hint colour of the program's own keeps Delphi 7's drawing:
+  the item sets clInfoBk's own RGB value, the same yellow, for comparison. }
+procedure TMainForm.miNativeHintsClick(Sender: TObject);
+begin
+  if Application.HintColor = clInfoBk then
+  begin
+    Application.HintColor := ColorToRGB(clInfoBk);
+    AddLog('Tooltips are drawn as Delphi 7 drew them');
+  end
+  else
+  begin
+    Application.HintColor := clInfoBk;
+    AddLog('Tooltips look like Windows'' own');
+  end;
 end;
 
 { Modernized: PNG images (Graphics.TPngImage). The picture is drawn in code - a blue disc whose edge

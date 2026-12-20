@@ -20,7 +20,8 @@ Uninstalling D7 Studio gives Delphi 7 its own files back.
   Delphi 7's own files are back, build them again in Delphi 7.
 - **Opt-in where behaviour changes visibly.** Without `ModernMan` / `ModernManUtf8` a program
   looks and behaves as with Delphi 7, plus the bug fixes, the modern file and folder dialogs,
-  Windows' own menus where a menu has icons, and the multi-monitor placement. Task dialogs need
+  Windows' own menus where a menu has icons, hints in the classic tooltip's flat frame that screen
+  readers read as tooltips, and the multi-monitor placement. Task dialogs need
   Common Controls 6, which comes with the manifest units. Most features have a global switch back
   to Delphi 7's behaviour (`UseLatestCommonDialogs`, `PerMonitorDpiScaling`, `DoubleBufferedViews`,
   `MainFormOnTaskbar`, `NativeContextMenus`, `NativeMenuImages` ...).
@@ -235,6 +236,13 @@ nothing to add to a uses clause.
   `AdvancedDrawItem` or `MeasureItem` stay owner-drawn. `NativeMenuImages := False` brings back
   Delphi 7's drawing; an item takes the switch when it is made, or when its menu's `Images` is
   set again. `ImgList.CreateImageListBitmap` gives an image of a list as such a bitmap.
+- `Controls`: hints look like Windows' tooltips - the theme's tooltip with its padding and text
+  colour, small rounded corners on Windows 11, the font at the DPI of the monitor and the padding at
+  the system's, as Windows' own tooltip has them - where `Application.HintColor` is `clInfoBk` (the
+  default); without visual styles in the classic tooltip's flat frame. Screen readers (UI Automation
+  and Active Accessibility) take every hint window for a tooltip and read its text. A hint colour of
+  the program's own, or a `HintWindowClass` that paints itself (`Paint` or `NCPaint` overridden),
+  keeps Delphi 7's drawing.
 - `ComCtrls`: list and tree views double-buffered with Windows Explorer's look; page controls
   switch pages without flicker.
 - `Forms`: `MainFormOnTaskbar`, the Windows 7 taskbar model. `crHandPoint` is Windows' own link
@@ -266,9 +274,10 @@ text), runs in the system code page and is treated as a program from before Wind
 Delphi 7 assumed that the desktop starts at 0,0 and that the primary monitor is the screen.
 
 - `Controls`: hints stay inside the work area of their monitor; `MonitorWorkAreaAt`,
-  `DropDownListPos`.
+  `DropDownListPos`, `FitIntoArea`.
 - `Forms`: hint width from the monitor under the cursor; `poDesktopCenter` on the whole virtual
-  desktop.
+  desktop; a `poOwnerFormCenter` / `poMainFormCenter` form centred on its form on any monitor and
+  kept inside that monitor's work area.
 - `Grids`, `DBCtrls`, `dblookup`: drop-down lists open inside their monitor.
 
 ### Windows API
@@ -352,6 +361,9 @@ Delphi 7 assumed that the desktop starts at 0,0 and that the primary monitor is 
 - `Controls`, `Forms`, `Grids`, `DBCtrls`, `dblookup`: hints, drop-down lists and
   `poDesktopCenter` placed by the primary monitor or a desktop assumed to start at 0,0; the hint's
   last test compared `Bottom` for `Top`.
+- `Forms`: a `poOwnerFormCenter` / `poMainFormCenter` form whose form lies on a monitor left of or
+  above the primary one was moved to the primary's side, then to the edge of that monitor; one
+  whose form lies at its monitor's edge could reach into the next monitor.
 - `ComCtrls`: toolbars and status bar panels never scaled; list view columns scaled only while
   loading; `TPageControl` filled its background on the screen before comctl32 drew it.
 - `Forms`: runtime frames were never scaled; image lists were scaled before the controls, which
