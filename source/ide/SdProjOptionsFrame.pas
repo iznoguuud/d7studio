@@ -1225,16 +1225,12 @@ end;
 { the class of P's form FormName as its .dfm declares it; 'T' + the name when the .dfm cannot tell }
 function FormClassOf(P: TSdProject; const FormName: string): string;
 var
-  I: Integer;
+  U: TProjectUnit;
   N, C: string;
 begin
   Result := 'T' + FormName;
-  for I := 0 to P.UnitCount - 1 do
-    if SameText(P.Units[I].FormName, FormName) then
-    begin
-      if ReadFormClass(P.Units[I].FormFileName, N, C) and (C <> '') then Result := C;
-      Exit;
-    end;
+  U := P.FindUnitByForm(FormName);
+  if (U <> nil) and ReadFormClass(U.FormFileName, N, C) and (C <> '') then Result := C;
 end;
 
 { the .dof's Android section as text: what the options there are }

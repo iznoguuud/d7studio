@@ -188,6 +188,11 @@ type
     procedure TestMarksWanted; virtual;
     { Page was saved (the default does nothing) }
     procedure PageSaved(Page: TEditorPage); virtual;
+    { A's and B's files belong to the same project (the default: True) }
+    function SameProject(A, B: TEditorPage): Boolean; virtual;
+    { the forms Page's form refers to that are not open (TFormDesigner.LinkedRoots), opened with their forms
+      (the default does nothing) }
+    procedure OpenLinkedForms(Page: TEditorPage); virtual;
   end;
 
   TPageBridge = class(TSdSourceBridge)
@@ -217,6 +222,7 @@ type
     function ProgramIconKey: string; override;
     function ProgramIcon: string; override;
     function OldProgramHeader: Boolean; override;
+    function SameProject(Other: TSdSourceBridge): Boolean; override;
   end;
 
   { the page's file and its form for the History tab (SdHistoryFrame) }
@@ -1437,6 +1443,15 @@ procedure TIDEServices.PageSaved(Page: TEditorPage);
 begin
 end;
 
+function TIDEServices.SameProject(A, B: TEditorPage): Boolean;
+begin
+  Result := True;
+end;
+
+procedure TIDEServices.OpenLinkedForms(Page: TEditorPage);
+begin
+end;
+
 procedure TIDEServices.ShowPlaces(Page: TEditorPage; Places: TList; const ScreenPt: TPoint; Routine: Integer);
 var
   I: Integer;
@@ -1498,6 +1513,11 @@ end;
 function TPageBridge.OldProgramHeader: Boolean;
 begin
   Result := (IDE <> nil) and IDE.OldProgramHeader(FPage);
+end;
+
+function TPageBridge.SameProject(Other: TSdSourceBridge): Boolean;
+begin
+  Result := (IDE = nil) or not (Other is TPageBridge) or IDE.SameProject(FPage, TPageBridge(Other).FPage);
 end;
 
 procedure TPageBridge.DesignerModified;
@@ -3370,6 +3390,13 @@ begin
         FDesignZoom := 0;
       end;
       Result := True;
+      { the forms its components refer to, opened with it, as Delphi opens a form's linked forms }
+      if IDE <> nil then
+        try
+          IDE.OpenLinkedForms(Self);
+        except
+          ReportCaughtError('form designer, the forms ' + ExtractFileName(FormFileName) + ' refers to opened');
+        end;
     except
       on E: Exception do
       begin

@@ -152,6 +152,8 @@ type
     function UnitCount: Integer;
     function FindUnit(const AFileName: string): TProjectUnit;
     function FindUnitByName(const AName: string): TProjectUnit;
+    { the unit whose form, data module or frame is named AFormName; nil: none }
+    function FindUnitByForm(const AFormName: string): TProjectUnit;
     { AFileName is the project's source or one of its units }
     function Owns(const AFileName: string): Boolean;
     { the resource scripts of the source last parsed, in their order; the one of a .rc, nil none }
@@ -2768,6 +2770,19 @@ end;
 function TSdProject.FindUnitByName(const AName: string): TProjectUnit;
 begin
   FUnitNames.Find(AName, TObject(Result));
+end;
+
+function TSdProject.FindUnitByForm(const AFormName: string): TProjectUnit;
+var
+  I: Integer;
+begin
+  if AFormName <> '' then
+    for I := 0 to UnitCount - 1 do
+    begin
+      Result := Units[I];
+      if SameText(Result.FormName, AFormName) then Exit;
+    end;
+  Result := nil;
 end;
 
 function TSdProject.Owns(const AFileName: string): Boolean;

@@ -2033,15 +2033,11 @@ begin
   begin
     if K < 0 then P := OtaHost.Project else P := G.AllProject(K);
     if (P = nil) or ((K >= 0) and (P = OtaHost.Project)) then Continue;
-    for I := 0 to P.UnitCount - 1 do
+    U := P.FindUnitByForm(FormName);
+    if (U <> nil) and (OtaPageOf(U.FileName) <> nil) and (OtaPageOf(U.FileName).FormTextPage = nil) then
     begin
-      U := P.Units[I];
-      if SameText(U.FormName, FormName) and (OtaPageOf(U.FileName) <> nil) and
-        (OtaPageOf(U.FileName).FormTextPage = nil) then
-      begin
-        Result := ModuleIntf(U.FileName);
-        Exit;
-      end;
+      Result := ModuleIntf(U.FileName);
+      Exit;
     end;
   end;
 end;

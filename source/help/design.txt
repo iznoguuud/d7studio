@@ -2,7 +2,7 @@
 
 @topic form_designer
 @title Form designer
-@keywords Form Designer; Form Designer, page bar; palette bar; Component palette, palette bar; designer commands; Hide Non-Visual Components command; Lock Controls command; design-time windows
+@keywords Form Designer; Form Designer, page bar; Form Designer, components of other forms; linked forms; references to other forms; palette bar; Component palette, palette bar; designer commands; Hide Non-Visual Components command; Lock Controls command; design-time windows
 @see designer_zoom; snap_lines; form_positioner; object_inspector; components_view; env_designer
 @link page_bar_zoom Page bar and zoom
 @f1 TDesignSurface
@@ -32,6 +32,12 @@ The selection is also made in the [[object_treeview]] and in the instance list o
 - Change the properties and events of the selection in the [[object_inspector]].
 - Double-click a component for its default action: most controls get an event handler in the unit, other components open their editor. In an inherited form, a handler that comes from the ancestor form becomes the form's own: the designer writes one that begins with `inherited;`, which runs the ancestor's handler first.
 - Del deletes the selection; Edit|Cut, Copy and Paste move components between forms, or within one, through the clipboard as form text.
+
+# Components of other forms
+
+A property such as a tool bar's *Images* or a control's *PopupMenu* may refer to a component of another form or data module of the project. The value's list in the [[object_inspector]] offers the components of the project's other open forms after the form's own, named with their form: *frmMain.ImageList1*.
+
+When you open a form that refers to another one, D7 Studio opens that form's unit too, behind the page you are on, so that the references show their components. If that form is closed, its references stay in the form you design and are saved with it, even though the Object Inspector shows them empty until the form is open again.
 
 # Context menu
 
@@ -195,6 +201,7 @@ Choose View|Object Inspector (F11) to display the Object Inspector, a view of th
 
 - Click the value and type; Enter or another row takes the value, Esc puts the old one back. *Caption* and *Text* change the component while you type; Esc puts them back too.
 - A value with a fixed set of choices has an arrow: click it, or press Alt+Down or F4, for the list. A double click on such a value steps to the next choice.
+- A value that is a component lists the form's components of its class, then those of the project's other open forms, named with their form (*frmMain.ImageList1*); see Components of other forms in [[form_designer]].
 - A value with a button (...) opens an editor of its own: click the button, or press Ctrl+Enter.
 - A property with a plus sign holds other properties (a set, *Font*, *Constraints* ...). Click the sign, or press Right or +, to open it; Left or - closes it.
 - A Boolean value has a check box: one click switches it. Typing Yes or No works too.

@@ -11,6 +11,18 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [2.2.4.3]
+
+> **Components of other forms.** A tool bar's *Images*, a control's *PopupMenu* and every other reference can name a
+> component of another form of the project, as in Delphi 7, and such references are no longer lost.
+
+### Fixed
+
+- **Form designer**
+  - References to another form's components (`Images = frmMain.ImageList1`): the Object Inspector lists the components
+    of the project's other open forms and takes them; opening a form opens the forms it refers to, as Delphi 7 does; a
+    reference to a form that is closed is kept and saved instead of lost.
+
 ## [2.2.4.2]
 
 > **Tooltips like Windows' own.** The hints of programs built on the modernized RTL/VCL look like Windows'
@@ -2557,7 +2569,8 @@ The first release.
   - Updates in place, keeping the settings.
   - Installs Microsoft's WinHelp viewer for Delphi 7's help.
 
-[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v2.2.4.2...HEAD
+[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v2.2.4.3...HEAD
+[2.2.4.3]: https://github.com/iznoguuud/d7studio/compare/v2.2.4.2...v2.2.4.3
 [2.2.4.2]: https://github.com/iznoguuud/d7studio/compare/v2.2.4.1...v2.2.4.2
 [2.2.4.1]: https://github.com/iznoguuud/d7studio/compare/v2.2.4.0...v2.2.4.1
 [2.2.4.0]: https://github.com/iznoguuud/d7studio/compare/v2.2.3.1...v2.2.4.0

@@ -94,6 +94,9 @@ type
   TDesignWindowHost = class(TInterfacedObject, ISdDesignHost)
   private
     FMain: TAppBuilder;
+    { the form the design windows work on: the Object Inspector's, which stays while the form's code is shown, else
+      the design view shown; nil: none }
+    function WorkDesigner: TFormDesigner;
   public
     function MainWindowRect: TRect;
     function WorkspaceOrigin: TPoint;
@@ -175,6 +178,8 @@ type
     function TestMarkNote(Page: TEditorPage; Line: Integer): string; override;
     procedure TestMarksWanted; override;
     procedure PageSaved(Page: TEditorPage); override;
+    function SameProject(A, B: TEditorPage): Boolean; override;
+    procedure OpenLinkedForms(Page: TEditorPage); override;
     function PeekPage(const FileName: string; out Opened: Boolean): TEditorPage; override;
     procedure ClosePeeked(Page: TEditorPage); override;
     procedure UnitNames(Page: TEditorPage; const Prefix: string; List: TCIItemList); override;
@@ -2105,6 +2110,7 @@ type
     procedure AttachToProcess;
     procedure ValidFormMap;
     function FormUnitOf(const ClassName: string; P: TSdProject): string;
+    function UnitOfForm(const FormName: string; P: TSdProject): TProjectUnit;
     function FindFormClass(const ClassName: string; P: TSdProject; out Pas, Dfm: string): Boolean;
     function AncestorDfms(const ClassName: string; Dfms: TStrings; P: TSdProject; Base: PString = nil): Boolean;
     function AncestorChain(const ClassName: string; Dfms, Classes: TStrings; P: TSdProject; Base: PString): Boolean;
@@ -4041,6 +4047,36 @@ procedure TMainServices.PageSaved(Page: TEditorPage);
 begin
   FMain.FFormMapStale := True; // its form may be of another class now, or new
   FMain.FTests.PageSaved(Page);
+end;
+
+function TMainServices.SameProject(A, B: TEditorPage): Boolean;
+begin
+  Result := FMain.ProjectOfFile(A.FileName) = FMain.ProjectOfFile(B.FileName);
+end;
+
+{ the unit of each form Page's form refers to and which is not open (Images = frmMain.ImageList1) - of Page's project,
+  else of another loaded one - opened with its form, not shown }
+procedure TMainServices.OpenLinkedForms(Page: TEditorPage);
+var
+  Names: TStringList;
+  I: Integer;
+  U: TProjectUnit;
+  P: TEditorPage;
+begin
+  if (Page.Designer = nil) or FMain.FClosing then Exit;
+  Names := TStringList.Create;
+  try
+    Page.Designer.LinkedRoots(Names);
+    for I := 0 to Names.Count - 1 do
+    begin
+      U := FMain.UnitOfForm(Names[I], FMain.ProjectOfFile(Page.FileName));
+      if U = nil then Continue;
+      P := FMain.OpenFile(U.FileName, False);
+      if P <> nil then P.EnsureDesigner;
+    end;
+  finally
+    Names.Free;
+  end;
 end;
 
 { a file's page for Peek Definition: the open one, else one opened without being shown (its tab comes) }
@@ -13122,44 +13158,14 @@ begin
   end;
 end;
 
-{ "Form1.Button1" or "Form1" among the forms that are open }
-{ a root (form, data module) by its name among the open designers - those of the designed page's
-  project first: two projects of the group may each have a Form1 }
+{ "Form1.Button1" or "Form1" among the forms that are open - of the designed form's project: two projects of the group
+  may each have a Form1 }
 function TDesignWindowHost.FindGlobalComponent(const Name: string): TComponent;
-var
-  I, P, Pass: Integer;
-  RootName, Rest: string;
-  Page: TEditorPage;
-  Prj: TSdProject;
 begin
-  Result := nil;
-  P := Pos('.', Name);
-  if P > 0 then
-  begin
-    RootName := Copy(Name, 1, P - 1);
-    Rest := Copy(Name, P + 1, MaxInt);
-  end
+  if FMain.FClosing then
+    Result := nil
   else
-  begin
-    RootName := Name;
-    Rest := '';
-  end;
-  Prj := FMain.CodeInsightProject;
-  for Pass := 0 to 1 do
-    for I := 0 to FMain.FPages.Count - 1 do
-    begin
-      Page := TEditorPage(FMain.FPages[I]);
-      if (Page.Designer <> nil) and (Page.Designer.Root <> nil) and
-        SameText(Page.Designer.Root.Name, RootName) and
-        ((Pass = 1) or ((Prj <> nil) and (Prj.FindUnit(Page.FileName) <> nil))) then
-      begin
-        if Rest = '' then
-          Result := Page.Designer.Root
-        else
-          Result := Page.Designer.Root.FindComponent(Rest);
-        Exit;
-      end;
-    end;
+    Result := FindDesignedComponent(Name, WorkDesigner, nil);
 end;
 
 procedure TDesignWindowHost.OpenRootByName(const RootName: string; Show: Boolean);
@@ -13170,8 +13176,15 @@ procedure TDesignWindowHost.DesignDialog(Dialog: TDesignDialog);
 begin
 end;
 
-{ the form the design windows work on: the Object Inspector's, which stays while the form's code
-  is shown, else the design view shown }
+function TDesignWindowHost.WorkDesigner: TFormDesigner;
+begin
+  Result := nil;
+  if FMain.FInspector <> nil then
+    Result := FMain.FInspector.Designer;
+  if Result = nil then
+    Result := FMain.ActiveDesigner;
+end;
+
 function TDesignWindowHost.FormDesigner: IDesigner;
 var
   D: TFormDesigner;
@@ -13179,11 +13192,7 @@ begin
   Result := nil;
   if FMain.FClosing then
     Exit;
-  D := nil;
-  if FMain.FInspector <> nil then
-    D := FMain.FInspector.Designer;
-  if D = nil then
-    D := FMain.ActiveDesigner;
+  D := WorkDesigner;
   if D <> nil then
     Result := D;
 end;
@@ -15903,15 +15912,8 @@ end;
 
 { a form, data module or frame of the project has this name }
 function TAppBuilder.RootNameUsed(const Name: string): Boolean;
-var
-  K: Integer;
 begin
-  Result := True;
-  if FProject <> nil then
-    for K := 0 to FProject.UnitCount - 1 do
-      if SameText(FProject.Units[K].FormName, Name) then
-        Exit;
-  Result := False;
+  Result := (FProject <> nil) and (FProject.FindUnitByForm(Name) <> nil);
 end;
 
 function TAppBuilder.UniqueRootName(const Base: string): string;
@@ -16789,6 +16791,23 @@ begin
       end;
       if (Result = '') and not E.Beside then
         Result := E.Pas;
+    end;
+end;
+
+{ the unit of the form, data module or frame named FormName: P's, else the first of the loaded projects' (the group's,
+  the packages beside it); nil: none }
+function TAppBuilder.UnitOfForm(const FormName: string; P: TSdProject): TProjectUnit;
+var
+  I: Integer;
+begin
+  Result := nil;
+  if P <> nil then Result := P.FindUnitByForm(FormName);
+  if (Result <> nil) or (FGroup = nil) then Exit;
+  for I := 0 to FGroup.AllCount - 1 do
+    if FGroup.AllProject(I) <> nil then
+    begin
+      Result := FGroup.AllProject(I).FindUnitByForm(FormName);
+      if Result <> nil then Exit;
     end;
 end;
 
