@@ -81,7 +81,7 @@ Uninstalling takes the packages and library paths out again.
     in the gutter, Go to Symbol, Peek Definition, parameter names inside the line, a minimap, sticky
     scroll and a bookmarks view.
   - **Code tools**: refactorings (Rename, Extract Method, Change Parameters ...), code metrics, a
-    unit dependency graph with its circular references and a source formatter; Find and Replace in Forms
+    unit dependency graph and matrix with its circular references and a source formatter; Find and Replace in Forms
     finds components across the forms by class, name and property and sets a property, replaces their class
     or renames them, previewed first; Structural Search and Replace find and rewrite code by patterns with
     placeholders, and a saved pattern can be a code inspection of your own.

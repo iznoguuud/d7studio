@@ -1,4 +1,4 @@
-﻿; D7 Studio's help: the Code editor, Code Insight in the editor, searching, Editor Options
+﻿﻿; D7 Studio's help: the Code editor, Code Insight in the editor, searching, Editor Options
 
 @topic code_editor
 @title About the Code editor
@@ -806,12 +806,20 @@ On the page bar, after the zoom bar:
 |---|---|
 | Classes | Shows the classes, interfaces and records of the unit. |
 | Units | Shows which units the units use. See [[unit_dependencies]]. |
-| Delphi's Units | In Units mode, shows or hides the units of Delphi and its libraries. |
+| Matrix | Shows which units the units use as a matrix. See [[unit_dependencies]]. |
+| Delphi's Units | In Units and Matrix mode, shows the units of Delphi and its libraries in one box, or hides them. |
+| Group by Folder | In Units and Matrix mode, groups the units by their folder. |
+| Hide Indirect Lines | In Units mode on a project, hides a line where other lines already join the two units. |
 | Expand All | Opens every box. |
 | Collapse All | Closes every box. |
 | Reset | Resets the diagram: 100 %, every box closed. |
+| Minimap | Shows a small picture of the whole diagram in its bottom right corner. |
 
 The diagram zooms with the zoom bar, including Zoom to Fit, which shows the whole diagram at the largest zoom that fits the window. The rows of boxes are arranged anew at every zoom, and the mouse pointer is zoomed with the diagram. The same commands are on the diagram's context menu.
+
+# Minimap
+
+While the diagram is larger than the window, a small picture of all of it stands in the diagram's bottom right corner, the part in the window framed. Click it, or drag on it, to scroll the diagram there. There is room under the diagram, so every box can be scrolled out from under the picture. **Minimap** on the tool bar turns it off for every diagram.
 
 @topic unit_dependencies
 @title Unit dependency graph
@@ -821,17 +829,35 @@ The diagram zooms with the zoom bar, including Zoom to Fit, which shows the whol
 
 Choose Project|Unit Dependencies, or Units on the Diagram tab's tool bar, to see which units use which. Project|Unit Dependencies opens the active project's file in its Diagram tab in Units mode.
 
-- On a project file (`.dpr` or `.dpk`), the diagram shows every unit the project reaches; on a unit, the units it uses and the units that use it.
-- A line runs from each unit up to each unit it uses, the units used most at the top. A line through an implementation's uses clause is dashed.
-- The units of a circular reference have red borders, and the uses between them are red lines.
-- The units of Delphi and other libraries are grey boxes that are not followed further. **Delphi's Units** on the tool bar hides them.
+- A line through an implementation's uses clause is dashed. The units of a circular reference have red borders, and the uses between them are red lines.
+- The units of Delphi and other libraries are not followed further: they are one box, **Delphi's units**, whose rows are their names. **Delphi's Units** on the tool bar hides it.
 - Open a box to see the units of its interface's and its implementation's uses clauses. Double-click a box to open its unit, or a row to go to that name in the uses clause.
 
 The project's units, and the units in its folder or on its own search path, are followed; the graph follows your edits.
 
+# A unit
+
+On a unit, the diagram shows the unit in the middle and the units around it in bands, each with its name and count: above it Delphi's units, the units of its interface's uses clause and those of its implementation's; below it the units that use it. The lines run as a tree: from each unit to a line under its row, along it to the trunk under the unit's middle, and to the unit. Choose the unit to draw all of its lines in the selection's colour.
+
+# A project
+
+On a project file (`.dpr` or `.dpk`), the diagram shows every unit the project reaches, each below the units it uses, the units used most at the top. The lines' ends are spread along the sides of the boxes. The lines to Delphi's units are drawn only for the unit chosen.
+
+- **Group by Folder** puts the units into a frame for each folder, with the folder's name and count. Between two frames one line stands for all the uses from the units of one to those of the other, with their number in its middle, and it is wider for more of them. The lines of a unit to the units of other frames are drawn while the unit is chosen.
+- **Hide Indirect Lines** leaves out a line from A to B when A reaches B through other lines anyway, between units and between frames, so that the graph shows its backbone. What reaches what stays the same, and the unit chosen still shows all of its lines.
+
+# The matrix
+
+**Matrix** on the tool bar shows every unit the project reaches as a row and as a column, numbered. A cell is filled where the row's unit uses the column's: in the selection's colour through an interface's uses clause, lighter through an implementation's, red in a circular reference. The units used most come first, so the cells lie left of the diagonal; a cell right of it belongs to a circular reference. The rows' names and the columns' numbers stay in view while the cells scroll. With **Group by Folder** the rows are grouped by folder, each folder's square framed on the diagonal.
+
+- Click a cell to choose it; its row and its column are tinted. Click a row's name or a column's number to choose that unit: its row shows what it uses, its column what uses it.
+- Left and Right go along the row, Up and Down along the column.
+- Double-click a cell, or press Enter, to go to the place in the row's uses clause that names the column's unit.
+- The unit of the page is in bold.
+
 # Why Does A Use B?
 
-Choose a unit B after unit A, or choose a row of A's uses clause, then choose Why Does A Use B? on the diagram's context menu. Search Results lists every place where A names something of B - or, when A uses B through other units, the shortest chain of units between them.
+Choose a unit B after unit A, choose a row of A's uses clause, or choose the matrix's cell in A's row and B's column, then choose Why Does A Use B? on the diagram's context menu. Search Results lists every place where A names something of B - or, when A uses B through other units, the shortest chain of units between them.
 
 @topic history_tab
 @title History tab

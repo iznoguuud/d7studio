@@ -171,7 +171,7 @@ type
     function TypeModel(const FileName: string): TCIBrowseModel; override;
     procedure DiagramViewMade(View: TSdDiagramView); override;
     function UnitGraph(const FileName: string; out Focus: TUnitNode): TUnitGraph; override;
-    function DiagramForeignUnits: Boolean; override;
+    function DiagramOptions: TSdDiagramOptions; override;
     procedure OverrideMenu(Page: TEditorPage; Line: Integer; const ScreenPt: TPoint); override;
     procedure TestMarkMenu(Page: TEditorPage; Line: Integer; const ScreenPt: TPoint); override;
     function TestMarkNote(Page: TEditorPage; Line: Integer): string; override;
@@ -228,11 +228,15 @@ type
     DiagramBar: TToolBar;
     tbDiagClasses: TToolButton;
     tbDiagUnits: TToolButton;
+    tbDiagMatrix: TToolButton;
     tbDiagForeign: TToolButton;
+    tbDiagFolders: TToolButton;
+    tbDiagIndirect: TToolButton;
     tbDiagSep1: TToolButton;
     tbDiagExpandAll: TToolButton;
     tbDiagCollapseAll: TToolButton;
     tbDiagReset: TToolButton;
+    tbDiagMinimap: TToolButton;
     ZoomBar: TToolBar;
     tbZoomOut: TToolButton;
     tbZoomIn: TToolButton;
@@ -369,7 +373,11 @@ type
     aDiagReset: TAction;
     aDiagClasses: TAction;
     aDiagUnits: TAction;
+    aDiagMatrix: TAction;
     aDiagForeign: TAction;
+    aDiagFolders: TAction;
+    aDiagIndirect: TAction;
+    aDiagMinimap: TAction;
     aDiagWhyUses: TAction;
     aViewHistory: TAction;
     aHistPrevChange: TAction;
@@ -581,11 +589,15 @@ type
     pmDiagSep1: TMenuItem;
     pmDiagClasses: TMenuItem;
     pmDiagUnits: TMenuItem;
+    pmDiagMatrix: TMenuItem;
     pmDiagForeign: TMenuItem;
+    pmDiagFolders: TMenuItem;
+    pmDiagIndirect: TMenuItem;
     pmDiagSep2: TMenuItem;
     pmDiagExpandAll: TMenuItem;
     pmDiagCollapseAll: TMenuItem;
     pmDiagReset: TMenuItem;
+    pmDiagMinimap: TMenuItem;
     MainMenu: TMainMenu;
     FileMenu: TMenuItem;
     New1: TMenuItem;
@@ -1593,13 +1605,13 @@ type
     FTypeModelFiles: string;
     FOverrideFile, FOverrideClass: string;
     { the Diagram tab's Units mode: the uses graph of a project (SdUnitGraph; nil: none) - the texts it was brought up
-      to date with (PagesTextGen), its project's files, the files of the pages open then -; Delphi's units shown in it
-      ([Layout] DiagramDelphiUnits) }
+      to date with (PagesTextGen), its project's files, the files of the pages open then -; the options of the diagrams' pictures
+      ([Layout] DiagramOptionKeys) }
     FUnitGraph: TUnitGraph;
     FUnitGraphGen: Integer;
     FUnitGraphKey: string;
     FUnitGraphPages: TStringList;
-    FDiagramForeign: Boolean;
+    FDiagramOptions: TSdDiagramOptions;
     FRefs: TSdRefactorTools; // the refactorings, the Refactorings view (SdRefactorTools)
     FForms: TSdFormTools; // Search | Find in Forms and Replace in Forms (SdFormTools)
     FStruct: TSdStructTools; // Search | Structural Search and Replace, the saved patterns (SdStructTools)
@@ -1814,6 +1826,7 @@ type
     function UnitGraph(const FileName: string; out Focus: TUnitNode): TUnitGraph;
     procedure ShowUnitDependencies;
     procedure DiagramWhyUses;
+    procedure ToggleDiagramOption(Option: TSdDiagramOption);
     procedure ShowOverrideMenu(Page: TEditorPage; Line: Integer; const ScreenPt: TPoint);
     procedure OverrideHierarchyExecute(Sender: TObject);
     procedure ShowTypeHierarchy(const FileName, Source: string; Pos: Integer);
@@ -3997,9 +4010,9 @@ begin
   Result := FMain.UnitGraph(FileName, Focus);
 end;
 
-function TMainServices.DiagramForeignUnits: Boolean;
+function TMainServices.DiagramOptions: TSdDiagramOptions;
 begin
-  Result := FMain.FDiagramForeign;
+  Result := FMain.FDiagramOptions;
 end;
 
 procedure TMainServices.QuickFixMenu(Page: TEditorPage; const ScreenPt: TPoint);
@@ -4429,6 +4442,7 @@ procedure TAppBuilder.CreatePanes;
 var
   I: Integer;
   S: string;
+  DiagOpt: TSdDiagramOption;
 
 begin
   { the dock: the editor in the centre, areas at the left, the right and under the editor (the
@@ -4861,7 +4875,10 @@ begin
   { the Resources view: a tab of Project Manager's group (View | Project Windows | Resources); its status line shows
     the chosen resource or the file }
   FRes.MakeView(FDock, FProjPanel);
-  FDiagramForeign := Settings.ReadBool('Layout', 'DiagramDelphiUnits', True);
+  FDiagramOptions := [];
+  for DiagOpt := Low(TSdDiagramOption) to High(TSdDiagramOption) do
+    if Settings.ReadBool('Layout', DiagramOptionKeys[DiagOpt], DiagOpt in DefaultDiagramOptions) then
+      Include(FDiagramOptions, DiagOpt);
   { the pages' views' tabs (their strip's menu) and the file tabs in rows (the file tabs' menu) }
   FViewTabsRight := Settings.ReadBool('Layout', 'ViewTabsRight', False);
   aViewTabsLeft.Checked := not FViewTabsRight;
@@ -8519,6 +8536,7 @@ var
   HL: TStringList;
   V: TSdPackageView;
   S: string;
+  DiagOpt: TSdDiagramOption;
 begin
   if Settings = nil then
     Exit;
@@ -8559,7 +8577,8 @@ begin
     V := TSdPackageView(FPkgs.Views[0]);
   Settings.WriteInteger('Layout', 'PackageColumnWidth', V.ColumnWidth);
   Settings.WriteBool('Layout', 'ResourceStatusBar', FRes.Panel.ShowStatus);
-  Settings.WriteBool('Layout', 'DiagramDelphiUnits', FDiagramForeign);
+  for DiagOpt := Low(TSdDiagramOption) to High(TSdDiagramOption) do
+    Settings.WriteBool('Layout', DiagramOptionKeys[DiagOpt], DiagOpt in FDiagramOptions);
   Settings.WriteBool('Layout', 'ViewTabsRight', FViewTabsRight);
   Settings.WriteInteger('Layout', 'ResourceColumnWidth', FRes.View.ColumnWidth);
   WriteOptions(HistorySwitchTable, Settings, 'Layout');
@@ -9004,11 +9023,21 @@ begin
   aDiagReset.Enabled := Dgm <> nil;
   aDiagClasses.Enabled := Dgm <> nil;
   aDiagUnits.Enabled := Dgm <> nil;
-  aDiagClasses.Checked := (Dgm <> nil) and not P.DiagramUnits;
-  aDiagUnits.Checked := (Dgm <> nil) and P.DiagramUnits;
-  aDiagForeign.Enabled := aDiagUnits.Checked;
-  aDiagForeign.Checked := FDiagramForeign;
-  aDiagWhyUses.Enabled := aDiagUnits.Checked;
+  aDiagMatrix.Enabled := Dgm <> nil;
+  aDiagClasses.Checked := (Dgm <> nil) and (P.DiagramMode = dmClasses);
+  aDiagUnits.Checked := (Dgm <> nil) and (P.DiagramMode = dmUnits);
+  aDiagMatrix.Checked := (Dgm <> nil) and (P.DiagramMode = dmMatrix);
+  { the uses' options: Delphi's units in both pictures, the folders where the units' boxes have groups (not
+    in a unit's bands), the lines other lines imply in the layers' lines }
+  aDiagForeign.Enabled := aDiagUnits.Checked or aDiagMatrix.Checked;
+  aDiagForeign.Checked := doForeign in FDiagramOptions;
+  aDiagFolders.Enabled := aDiagForeign.Enabled and (Dgm.DiagramLayout <> dlBands);
+  aDiagFolders.Checked := doFolders in FDiagramOptions;
+  aDiagIndirect.Enabled := aDiagUnits.Checked and (Dgm.DiagramLayout = dlLayers);
+  aDiagIndirect.Checked := doHideIndirect in FDiagramOptions;
+  aDiagMinimap.Enabled := Dgm <> nil;
+  aDiagMinimap.Checked := doMinimap in FDiagramOptions;
+  aDiagWhyUses.Enabled := aDiagForeign.Enabled;
   { the History tab: its tool bar and menu act on the page shown's }
   aViewHistory.Enabled := (P <> nil) and P.CanHistory;
   aViewHistory.Checked := aViewHistory.Enabled and P.HistoryView;
@@ -10792,8 +10821,25 @@ begin
   Page := OpenFile(FProject.FileName, True);
   if Page = nil then
     Exit;
-  Page.DiagramUnits := True;
+  if Page.DiagramMode = dmClasses then
+    Page.DiagramMode := dmUnits;
   Page.ShowDiagram(True);
+end;
+
+{ a Diagram tab's option, every page's: the diagram shown follows - its small picture at once, its uses' picture
+  drawn again }
+procedure TAppBuilder.ToggleDiagramOption(Option: TSdDiagramOption);
+begin
+  if Option in FDiagramOptions then
+    Exclude(FDiagramOptions, Option)
+  else
+    Include(FDiagramOptions, Option);
+  if (ActivePage = nil) or not ActivePage.DiagramView or (ActivePage.Diagram = nil) then
+    Exit;
+  if Option = doMinimap then
+    ActivePage.Diagram.Minimap := doMinimap in FDiagramOptions
+  else if ActivePage.DiagramMode <> dmClasses then
+    ActivePage.ShowDiagram(True, False);
 end;
 
 { the Diagram tab's Why Does It Use It? for the two units of its LinkPair, in Search Results: a unit its clause names -
@@ -21701,7 +21747,7 @@ var
   FromName, ToName: string;
   Units: Boolean;
 begin
-  Units := (ActivePage <> nil) and ActivePage.DiagramUnits;
+  Units := (ActivePage <> nil) and (ActivePage.DiagramMode <> dmClasses);
   pmDiagWhyUses.Visible := Units;
   pmDiagSep1.Visible := Units;
   if Units and (ActivePage.Diagram <> nil) and ActivePage.Diagram.LinkPair(FromName, ToName) then
@@ -21908,18 +21954,24 @@ begin
       else
         ResetView;
   end
-  else if (Sender = aDiagClasses) or (Sender = aDiagUnits) then
+  else if (Sender = aDiagClasses) or (Sender = aDiagUnits) or (Sender = aDiagMatrix) then
   begin
     if (ActivePage <> nil) and ActivePage.DiagramView then
-      ActivePage.DiagramUnits := Sender = aDiagUnits;
+      if Sender = aDiagUnits then
+        ActivePage.DiagramMode := dmUnits
+      else if Sender = aDiagMatrix then
+        ActivePage.DiagramMode := dmMatrix
+      else
+        ActivePage.DiagramMode := dmClasses;
   end
   else if Sender = aDiagForeign then
-  begin
-    { every page's Units mode follows; the one shown is drawn again }
-    FDiagramForeign := not FDiagramForeign;
-    if (ActivePage <> nil) and ActivePage.DiagramView and ActivePage.DiagramUnits then
-      ActivePage.ShowDiagram(True, False);
-  end
+    ToggleDiagramOption(doForeign)
+  else if Sender = aDiagFolders then
+    ToggleDiagramOption(doFolders)
+  else if Sender = aDiagIndirect then
+    ToggleDiagramOption(doHideIndirect)
+  else if Sender = aDiagMinimap then
+    ToggleDiagramOption(doMinimap)
   else if Sender = aDiagWhyUses then
     DiagramWhyUses
   else if (Sender = ViewUnitCommand) or (Sender = ViewFormCommand) then

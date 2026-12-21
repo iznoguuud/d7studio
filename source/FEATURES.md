@@ -270,9 +270,16 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
   pointer zooms with it), double-click to go to the code. (Delphi 7's Diagram page shows a module's components instead.)
 - **A unit dependency graph.** The Diagram tab's _Units_ mode, and _Project ▸ Unit Dependencies_ for the active
   project, draws which units use which: a line from each unit to the units it uses (dashed through its
-  implementation's uses clause), the units of a circular reference and their lines in red, Delphi's units as grey
-  boxes (_Delphi's Units_ hides them). On a unit it shows the units it uses and those that use it. _Why Does A Use
-  B?_ lists every place where A names something of B, or the chain of units between them, in Search Results.
+  implementation's uses clause), the units of a circular reference and their lines in red, Delphi's units in one box
+  (_Delphi's Units_ hides it). On a unit it shows the units it uses and those that use it in labelled bands around
+  it, their lines joined as a tree. On a project, _Group by Folder_ frames the units by folder with one counted line
+  between two frames, and _Hide Indirect Lines_ leaves out the lines other lines already imply. _Why Does A Use B?_
+  lists every place where A names something of B, or the chain of units between them, in Search Results.
+- **A dependency matrix.** The Diagram tab's _Matrix_ mode shows the same uses as a row and a column per unit, the
+  units used most first, so that a circular reference stands out right of the diagonal; the names and numbers stay
+  in view as the cells scroll, and a cell opens its place in the uses clause.
+- **A minimap of every diagram.** A small picture of a large diagram in its corner shows where the window is; a click
+  or a drag on it scrolls there.
 - **The history of every file.** The _History_ tab keeps the versions of each
   file: every save, your unsaved text every five minutes, the text you let go when you close a file
   without saving or reload it, a change another program made, and Format Project's rewrite. On the

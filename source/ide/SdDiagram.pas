@@ -14,15 +14,21 @@ unit SdDiagram;
   the boxes it links to, joined by lines that end in an arrow head at those. A box has a head (an
   icon, its name, the box that opens and closes it) and, while it is open, its members in
   compartments; a box of something outside (Foreign) is its name alone, in grey. A layer that is
-  wider than the view goes on in a row below; every box starts closed. Zoom: the diagram is laid out
-  again for the zoom (font, sizes and gaps scaled, lines 1 px) - the rows wrap at the window's width,
-  so zoomed out a row holds more boxes, zoomed in fewer. Two pictures are built on it: the unit's
-  classes, interfaces and records (ShowStructure: TCodeInsight.GetStructure's - a line to the
-  ancestor and, dashed, to the interfaces a class implements, ending in a hollow triangle, UML's) and
-  the units' uses (ShowUnits: SdUnitGraph's - a line to each unit a unit uses, dashed through the
-  implementation's clause, in red through a circular reference, ending in an open arrow head). Both
-  build their boxes through BeginBoxes ... EndBoxes. A double click or Enter on a box or a member
-  goes to its declaration (OnGoto). Painted in one pass into a buffer, never erased. }
+  wider than the view goes on in a row below; every box starts closed. Boxes may be put in groups: in
+  the layers each group is a frame of its own (a cluster laid out in layers inside), the lines between
+  two groups one line with their count; around one box, the hub, each group is a band above or below it
+  and the lines a tree through a trunk under the hub's middle; or the boxes stand as a matrix - a row and
+  a column per box, a cell per link (TSdDiagramLayout). Zoom: the diagram is laid out again for the zoom
+  (font, sizes and gaps scaled, lines 1 px) - the rows wrap at the window's width, so zoomed out a row
+  holds more boxes, zoomed in fewer. Three pictures are built on it: the unit's classes, interfaces and
+  records (ShowStructure: TCodeInsight.GetStructure's - a line to the ancestor and, dashed, to the
+  interfaces a class implements, ending in a hollow triangle, UML's), the units' uses (ShowUnits:
+  SdUnitGraph's - a line to each unit a unit uses, dashed through the implementation's clause, in red
+  through a circular reference, ending in an open arrow head; a unit's own in bands around it) and the
+  same as a matrix (ShowMatrix). All build their boxes through BeginBoxes ... EndBoxes. A double click or
+  Enter on a box or a member goes to its declaration (OnGoto). A small picture of the whole diagram in
+  the view's corner (Minimap) shows the part in the window and scrolls it. Painted in one pass into a
+  buffer, never erased. }
 
 interface
 
@@ -35,14 +41,44 @@ type
   { the head of the lines at the boxes they link to: UML's hollow triangle (inheritance), an open
     arrow head (a dependency) }
   TSdDiagramArrow = (daTriangle, daArrow);
+  { how the boxes are laid out: in layers below the boxes they link to (their groups as frames, each laid
+    out in layers inside); in bands around one box, the hub - each group a band above or below it, the
+    lines a tree through a trunk under the hub's middle; as a matrix - a row per box and a column per box,
+    a cell where the row's box links to the column's }
+  TSdDiagramLayout = (dlLayers, dlBands, dlMatrix);
+  { the Diagram tab's pictures: the unit's classes, the units' uses as lines, the units' uses as a matrix }
+  TSdDiagramMode = (dmClasses, dmUnits, dmMatrix);
+  { the units' pictures' options: Delphi's units shown (in one box), the units in frames by their folder,
+    the lines that other lines already imply hidden, the small picture in the corner (every picture) }
+  TSdDiagramOption = (doForeign, doFolders, doHideIndirect, doMinimap);
+  TSdDiagramOptions = set of TSdDiagramOption;
+
+const
+  DefaultDiagramOptions = [doForeign, doFolders, doMinimap];
+  { their keys in the settings ([Layout]) }
+  DiagramOptionKeys: array[TSdDiagramOption] of string = ('DiagramDelphiUnits', 'DiagramFolders',
+    'DiagramHideIndirect', 'DiagramMinimap');
+
+type
 
   TSdDiagramView = class(TSdScrollControl, ISdZoomView)
   private
     FBoxes: TList;            // TDiagramBox (owned), in the order they were added
     FOrder: TList;            // the boxes as laid out: by layer, then left to right (the keyboard's order)
+    FGroups: TList;           // TDiagramGroup (owned), in the order they were added
+    FGroupLinks: TList;       // TDiagramGroupLink (owned): dlLayers' lines between two groups (Arrange)
+    FLayout: TSdDiagramLayout;
+    FHub: TObject;            // dlBands: the box the bands are around; dlMatrix: the page's unit's (its row in bold)
+    FHideIndirect: Boolean;   // a line whose ends other lines join as well is drawn only for the chosen box
+    FCell, FNumW, FHeadW: Integer;   // dlMatrix: a cell's size, the numbers' width, the rows' heads' width
     FEmptyText: string;       // what an empty diagram says ('': nothing)
     FArrow: TSdDiagramArrow;
     FLanes: Boolean;          // lines up and along, round the boxes through lanes (else straight, behind them)
+    FMinimap: Boolean;        // the small picture in the corner while the diagram is larger than the window
+    FMiniR: TRect;            // ... where it was painted last (client; empty: not shown)
+    FMiniScale: Double;       // ... its size to the diagram's
+    FMiniDrag: Boolean;       // the left button pressed on it: the window follows the pointer
+    FSelCol: TObject;         // dlMatrix: the column of the chosen cell (nil: the row's box alone)
     FSize: TPoint;            // the diagram's extent (at the zoom)
     FSel: TObject;            // the selected box (TDiagramBox), nil none
     FSelMember: Integer;      // ... its member, -1 the box itself
@@ -50,6 +86,7 @@ type
     FKeepView: Boolean;       // BeginBoxes ... EndBoxes: what was shown stays
     FKeepOpen: TStringList;   // ... the open boxes' names
     FKeepBox, FKeepMember: string;   // ... the selection's
+    FKeepCol: string;         // ... the matrix's column chosen
     FZoom: Integer;           // percent
     FWheelZoom: Integer;      // parts of wheel notches with the zoom key (UIWheelSteps)
     FCursors: TSdZoomCursors; // the pointer at the zoom
@@ -77,20 +114,42 @@ type
     function Middle: TPoint;
     function Place(WrapRight, MaxLayer: Integer): Integer;
     function Route(Rows: Integer): Integer;
+    procedure LinkGroups;
+    procedure PlaceClusters(WrapRight: Integer);
+    procedure PlaceBands(WrapRight: Integer);
+    procedure PlaceMatrix;
+    procedure HideIndirectLinks;
+    procedure SpreadLinkEnds;
+    function LinkAlways(Box: TObject; K: Integer): Boolean;
     procedure SetZoom(Value: Integer; const Anchor: TPoint);
     procedure StepZoom(Delta: Integer; const Anchor: TPoint);
     procedure SetOpen(Box: TObject; Value: Boolean);
     procedure ScrollBy(DX, DY: Integer);
-    procedure HitTest(X, Y: Integer; out Box: TObject; out Member: Integer; out OnButton: Boolean);
-    procedure Select(Box: TObject; Member: Integer);
+    procedure HitTest(X, Y: Integer; out Box: TObject; out Member: Integer; out OnButton: Boolean;
+      out Col: TObject);
+    function MatrixHeadBottom: Integer;
+    function MatrixHeadRight: Integer;
+    function MatrixRowAt(Y: Integer): TObject;
+    function MatrixColAt(X: Integer): TObject;
+    function UseMember(Row, Col: TObject): Integer;
+    procedure Select(Box: TObject; Member: Integer; Col: TObject = nil);
     procedure MakeVisible;
     procedure GotoSelected;
     procedure MoveSelection(Delta: Integer);
+    procedure MoveColumn(Delta: Integer);
     function ButtonRect(Box: TObject): TRect;
     function LinkEnd(Base: TObject): Integer;
     procedure PaintIcon(DC: HDC; Icon: TSdIcon; X, Y: Integer);
     procedure PaintBox(DC: HDC; Box: TObject);
     procedure PaintLinks(DC: HDC; Pass: Integer; const View: TRect);
+    procedure PaintGroups(DC: HDC; const View: TRect; Heads: Boolean);
+    procedure PaintGroupLinks(DC: HDC; const View: TRect);
+    procedure PaintMatrix(DC: HDC; CW, CH: Integer);
+    function MiniRect(CW, CH: Integer; out Scale: Double): TRect;
+    procedure PaintMinimap(DC: HDC; CW, CH: Integer);
+    procedure MiniScroll(X, Y: Integer);
+    procedure MiniCancel(Sender: TObject);
+    procedure SetMinimap(Value: Boolean);
     function TopBarsHeight: Integer;
     procedure PaintControlsGround(DC: HDC);
     procedure WMGetDlgCode(var Message: TWMGetDlgCode); message WM_GETDLGCODE;
@@ -109,6 +168,8 @@ type
     procedure Paint; override;
     procedure Resize; override;
     procedure MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer); override;
+    procedure MouseMove(Shift: TShiftState; X, Y: Integer); override;
+    procedure MouseUp(Button: TMouseButton; Shift: TShiftState; X, Y: Integer); override;
     procedure KeyDown(var Key: Word; Shift: TShiftState); override;
     function DoMouseWheel(Shift: TShiftState; WheelDelta: Integer; MousePos: TPoint): Boolean; override;
   public
@@ -122,22 +183,35 @@ type
       Lanes: the lines run up and along, a line to a base further up than the row above round the boxes
       through a lane at the left edge (few, long lines: a class hierarchy); else each goes straight from
       its box to its base, behind the boxes it passes (many: the units' uses). The chosen box's lines are
-      drawn over the others, in the selection's colour }
-    procedure BeginBoxes(KeepView: Boolean; Arrow: TSdDiagramArrow; Lanes: Boolean; const EmptyText: string);
+      drawn over the others, in the selection's colour. ALayout: TSdDiagramLayout; AddGroup makes a group
+      (a frame, a band - Below: under the hub -, rows of the matrix) for AddBox's Group, SetHub the box
+      the bands are around (the matrix: the row in bold). A Bundle box stands for several things, its
+      members (Delphi's units); a Quiet link is drawn only while one of its boxes is chosen }
+    procedure BeginBoxes(KeepView: Boolean; Arrow: TSdDiagramArrow; Lanes: Boolean; const EmptyText: string;
+      ALayout: TSdDiagramLayout = dlLayers);
+    function AddGroup(const ACaption: string; Below: Boolean = False): Integer;
     function AddBox(const AName, AKind: string; AIcon: TSdIcon; Foreign: Boolean; const AFileName: string;
-      Line, Col: Integer; Marked: Boolean = False): Integer;
+      Line, Col: Integer; Marked: Boolean = False; Group: Integer = -1; Bundle: Boolean = False): Integer;
     procedure AddMember(Box: Integer; Compartment: Integer; const ACaption, APlain: string; AIcon: TSdIcon;
       const AFileName: string; Line, Col: Integer);
-    procedure AddLink(Box, Base: Integer; Dashed: Boolean; Marked: Boolean = False);
+    procedure AddLink(Box, Base: Integer; Dashed: Boolean; Marked: Boolean = False; Quiet: Boolean = False);
+    procedure SetHub(Box: Integer);
     procedure EndBoxes;
     { the unit's classes, interfaces and records (TCodeInsight.GetStructure; the caller keeps it) }
     procedure ShowStructure(Root: TCIStructNode; const AUnitName: string; KeepView: Boolean);
     { the units' uses (SdUnitGraph): a project's file (Focus.IsProject) - every unit of the project
-      and the units it uses; a unit - Focus, the units it uses and those that use it. Foreign: the
-      units the graph does not follow (Delphi's) as boxes of their names, else left out }
-    procedure ShowUnits(Graph: TUnitGraph; Focus: TUnitNode; Foreign, KeepView: Boolean);
+      and the units it uses, in layers (doFolders: in frames by folder; doHideIndirect: a line other
+      lines imply drawn only for the chosen box); a unit - Focus, the units it uses and those that use
+      it, in bands around it. doForeign: the units the graph does not follow (Delphi's) in one box of
+      their names, else left out }
+    procedure ShowUnits(Graph: TUnitGraph; Focus: TUnitNode; Options: TSdDiagramOptions; KeepView: Boolean);
+    { the same uses as a matrix (a dependency structure matrix): every unit the project reaches, a row and
+      a column each, a cell where the row's unit uses the column's - the used units first, so that the
+      cells lie left of the diagonal but for circular references; Focus's row in bold and chosen first }
+    procedure ShowMatrix(Graph: TUnitGraph; Focus: TUnitNode; Options: TSdDiagramOptions; KeepView: Boolean);
     { the two boxes a command about a link of the box clicked last asks for: that box and the member
-      chosen in it (its plain text); else the box chosen before it and that box. False: none }
+      chosen in it (its plain text); a matrix's cell - its row and its column; else the box chosen before
+      it and that box. False: none }
     function LinkPair(out FromName, ToName: string): Boolean;
     { the Diagram tab's tool bar (the main form's actions): every box open or closed; a step of
       the zoom, the view's middle staying where it is; Reset - 100 %, every box closed, the top }
@@ -161,6 +235,8 @@ type
     function StateText: string;
     procedure BoxesText(List: TStrings);
     property Zoom: Integer read FZoom;
+    property DiagramLayout: TSdDiagramLayout read FLayout;
+    property Minimap: Boolean read FMinimap write SetMinimap;
     property PopupMenu;
     property OnGoto: TSdDiagramGotoEvent read FOnGoto write FOnGoto;
   end;
@@ -168,7 +244,7 @@ type
 implementation
 
 uses
-  Math, CommCtrl, SdCodeExplorer, SdProject;
+  Math, CommCtrl, SdCodeExplorer, SdProject, SdHash;
 
 const
   { the sizes at 100 % (S scales them) }
@@ -195,16 +271,56 @@ const
   FadePercent = 30;           // the other lines' colour while a box is chosen (straight lines: many of them)
   MinZoom = 5;                // SdZoom's steps of 5 %; a fitted zoom may lie between them
   MaxZoom = 400;
+  { dlBands }
+  TrunkGap = 24;              // between a row's two halves: the trunk runs in its middle
+  BandRowGap = 14;            // under a row's line, to the next row
+  BandGap = 10;               // more between two bands, and around the hub
+  CaptionGap = 4;             // under a band's caption
+  { dlLayers with groups }
+  ClusterPad = 10;            // inside a group's frame
+  ClusterGap = 40;            // between two groups' frames
+  { the small picture in the corner, in multiples of the font's height (not zoomed) }
+  MiniWidth = 16;
+  MiniHeight = 11;
+  MiniMargin = 10;            // from the client's edges (pixels)
 
 type
   TDiagramControl = class(TControl);    // its protected Color
 
-  { the line from a box to one of its bases (TSdDiagramView.Route) }
+  { the line from a box to one of its bases (TSdDiagramView.Route; dlBands: Pts) }
   TRoute = record
     Bus: Integer;             // the y of its stretch above the box's row
     Long: Boolean;            // the base is not in the row just above: through a lane
     Lane: Integer;            // ... the lane's x
     Below: Integer;           // ... the y of its stretch below the base's row
+    Pts: array of TPoint;     // dlBands: the line's corners, the last at the arrow head's tip (none: straight)
+  end;
+
+  TIntArray = array of Integer;
+
+  { boxes that belong together: a frame in the layers, a band, rows of the matrix }
+  TDiagramGroup = class
+  public
+    Caption: string;
+    Below: Boolean;           // dlBands: under the hub
+    Boxes: TList;             // its boxes in the order they were added
+    Bases: TList;             // the groups its boxes link to (LinkGroups)
+    Layer: Integer;           // by its links to other groups; -1 not known yet, -2 being found
+    Seq: Integer;             // the order it was added in
+    R: TRect;                 // its frame (dlLayers), its caption's line (dlBands, dlMatrix)
+    constructor Create;
+    destructor Destroy; override;
+  end;
+
+  { the lines from the boxes of one group to those of another, drawn as one (dlLayers with groups) }
+  TDiagramGroupLink = class
+  public
+    From, Dest: TDiagramGroup;
+    Count: Integer;           // the lines it stands for
+    Dashed: Boolean;          // all of them dashed
+    Marked: Boolean;          // one of them marked
+    Hidden: Boolean;          // FHideIndirect: other group lines join its groups as well
+    SP, TP: TPoint;           // its ends on the two frames (SpreadLinkEnds)
   end;
 
   TDiagramMember = class
@@ -229,7 +345,15 @@ type
     Open: Boolean;            // its members are shown
     BaseBoxes: TList;         // the boxes it links to, in the order of AddLink
     Dashed, LinkMarked: array of Boolean;   // ... each line's look
+    Quiet: array of Boolean;  // ... drawn only while one of its boxes is chosen
+    Hidden: array of Boolean; // ... other lines join its boxes as well (FHideIndirect): drawn the same way
     Routes: array of TRoute;  // ... the line to each of them
+    Group: TDiagramGroup;     // nil none
+    Bundle: Boolean;          // it stands for several things, its members
+    Index: Integer;           // its place in FBoxes (HideIndirectLinks)
+    Bus: Integer;             // dlBands: the y of the line of its row
+    Num: Integer;             // dlMatrix: its row's and its column's number (1 the first)
+    ColX: Integer;            // ... its column's left edge
     Row: Integer;             // the row it stands in
     Members: TList;           // TDiagramMember (owned)
     Seps: array of Integer;   // the lines above the compartments, relative to the box
@@ -303,6 +427,277 @@ begin
   if Result = 0 then Result := TDiagramBox(A).Seq - TDiagramBox(B).Seq;
 end;
 
+{ by layer, then in the order they first appear (a group's boxes in its frame) }
+function CompareLayer(A, B: Pointer): Integer;
+begin
+  Result := TDiagramBox(A).Layer - TDiagramBox(B).Layer;
+  if Result = 0 then Result := TDiagramBox(A).Seq - TDiagramBox(B).Seq;
+end;
+
+{ by layer, then by name (a matrix's rows) }
+function CompareLayerName(A, B: Pointer): Integer;
+begin
+  Result := TDiagramBox(A).Layer - TDiagramBox(B).Layer;
+  if Result = 0 then Result := AnsiCompareText(TDiagramBox(A).Name, TDiagramBox(B).Name);
+end;
+
+constructor TDiagramGroup.Create;
+begin
+  inherited Create;
+  Boxes := TList.Create;
+  Bases := TList.Create;
+  Layer := -1;
+end;
+
+destructor TDiagramGroup.Destroy;
+begin
+  Bases.Free;
+  Boxes.Free;
+  inherited;
+end;
+
+{ a group's layer by the groups its boxes link to (LayerOf's way, a cycle cut where it closes) }
+function GroupLayerOf(G: TDiagramGroup): Integer;
+var
+  I: Integer;
+begin
+  if G.Layer = -2 then
+  begin
+    Result := 0;
+    Exit;
+  end;
+  if G.Layer < 0 then
+  begin
+    G.Layer := -2;
+    Result := 0;
+    for I := 0 to G.Bases.Count - 1 do
+      Result := Max(Result, GroupLayerOf(TDiagramGroup(G.Bases[I])) + 1);
+    G.Layer := Result;
+  end;
+  Result := G.Layer;
+end;
+
+{ a group's title: its caption and how many boxes it holds }
+function GroupTitle(G: TDiagramGroup): string;
+begin
+  Result := Format('%s (%d)', [G.Caption, G.Boxes.Count]);
+end;
+
+{ by place: by top, then by left (the keyboard's order of the frames and of a frame's boxes) }
+function ComparePlace(const A, B: TRect): Integer;
+begin
+  Result := A.Top - B.Top;
+  if Result = 0 then Result := A.Left - B.Left;
+end;
+
+function CompareGroupPlace(A, B: Pointer): Integer;
+begin
+  Result := ComparePlace(TDiagramGroup(A).R, TDiagramGroup(B).R);
+end;
+
+function CompareBoxPlace(A, B: Pointer): Integer;
+begin
+  Result := ComparePlace(TDiagramBox(A).R, TDiagramBox(B).R);
+end;
+
+function CompareGroupLayer(A, B: Pointer): Integer;
+begin
+  Result := TDiagramGroup(A).Layer - TDiagramGroup(B).Layer;
+  if Result = 0 then Result := TDiagramGroup(A).Seq - TDiagramGroup(B).Seq;
+end;
+
+{ the links (From[E] to Dest[E], nodes 0 .. Nodes - 1) that the others imply, Hidden: taken one by one, a
+  link is hidden when its From still reaches its Dest through the links not hidden - so what reaches what
+  stays as it was (a transitive reduction; a link hidden before stays hidden and is no way) }
+procedure HideImpliedLinks(Nodes: Integer; const From, Dest: TIntArray; var Hidden: array of Boolean);
+var
+  Adj: array of TIntArray;
+  Seen, Stack: TIntArray;
+  E, F, I, V, Top, Stamp: Integer;
+  Found: Boolean;
+begin
+  SetLength(Adj, Nodes);
+  for E := 0 to High(From) do
+  begin
+    SetLength(Adj[From[E]], Length(Adj[From[E]]) + 1);
+    Adj[From[E]][High(Adj[From[E]])] := E;
+  end;
+  SetLength(Seen, Nodes);
+  SetLength(Stack, Nodes + 1);
+  Stamp := 0;
+  for E := 0 to High(From) do
+  begin
+    if Hidden[E] then Continue;
+    Hidden[E] := True;
+    Inc(Stamp);
+    Top := 0;
+    Stack[0] := From[E];
+    Seen[From[E]] := Stamp;
+    Found := False;
+    while (Top >= 0) and not Found do
+    begin
+      V := Stack[Top];
+      Dec(Top);
+      for I := 0 to High(Adj[V]) do
+      begin
+        F := Adj[V][I];
+        if Hidden[F] then Continue;
+        if Dest[F] = Dest[E] then
+        begin
+          Found := True;
+          Break;
+        end;
+        if Seen[Dest[F]] <> Stamp then
+        begin
+          Seen[Dest[F]] := Stamp;
+          Inc(Top);
+          Stack[Top] := Dest[F];
+        end;
+      end;
+    end;
+    if not Found then Hidden[E] := False;
+  end;
+end;
+
+{ a straight line from box A to box B between their sides that face each other: A's top to B's bottom, A's
+  bottom to B's top a quarter of the boxes right of their middles for B below (apart from the lines up
+  between them), side to side in a row }
+procedure FacingEnds(const A, B: TRect; out S, T: TPoint);
+begin
+  S.X := (A.Left + A.Right) div 2;
+  T.X := (B.Left + B.Right) div 2;
+  if B.Bottom <= A.Top then
+  begin
+    S.Y := A.Top - 1;
+    T.Y := B.Bottom;
+  end
+  else if B.Top >= A.Bottom then
+  begin
+    Inc(S.X, (A.Right - A.Left) div 4);
+    Inc(T.X, (B.Right - B.Left) div 4);
+    S.Y := A.Bottom;
+    T.Y := B.Top - 1;
+  end
+  else
+  begin
+    S.Y := (A.Top + A.Bottom) div 2;
+    T.Y := (B.Top + B.Bottom) div 2;
+    if B.Left >= A.Right then
+    begin
+      S.X := A.Right;
+      T.X := B.Left - 1;
+    end
+    else
+    begin
+      S.X := A.Left - 1;
+      T.X := B.Right;
+    end;
+  end;
+end;
+
+type
+  { the ends of straight lines on the sides of the boxes (or frames) they join, spread along each side in the
+    order of where the lines' other ends lie - so that the lines at a side do not meet in one point }
+  TLinkEnds = class
+  private
+    FOwner, FSide, FOther, FOrder: TIntArray;
+    FRect: array of TRect;
+    FCount: Integer;
+    function Compare(I, J: Integer): Integer;
+    procedure Swap(I, J: Integer);
+  public
+    Pt: array of TPoint;
+    { an end at P on Owner's side of R (FacingEnds' point), the line's other end at Other; its index }
+    function Add(Owner: Integer; const R: TRect; const P, Other: TPoint): Integer;
+    { each side's ends spread evenly along it }
+    procedure Spread;
+  end;
+
+function TLinkEnds.Add(Owner: Integer; const R: TRect; const P, Other: TPoint): Integer;
+begin
+  if FCount = Length(Pt) then
+  begin
+    SetLength(Pt, 2 * FCount + 16);
+    SetLength(FOwner, Length(Pt));
+    SetLength(FSide, Length(Pt));
+    SetLength(FOther, Length(Pt));
+    SetLength(FRect, Length(Pt));
+  end;
+  Result := FCount;
+  Inc(FCount);
+  Pt[Result] := P;
+  FOwner[Result] := Owner;
+  FRect[Result] := R;
+  { 0 the top, 1 the bottom, 2 the left, 3 the right; along the top and bottom by x, along a side by y }
+  if P.Y < R.Top then FSide[Result] := 0
+  else if P.Y >= R.Bottom then FSide[Result] := 1
+  else if P.X >= R.Right then FSide[Result] := 3
+  else FSide[Result] := 2;
+  if FSide[Result] < 2 then FOther[Result] := Other.X else FOther[Result] := Other.Y;
+end;
+
+function TLinkEnds.Compare(I, J: Integer): Integer;
+begin
+  I := FOrder[I];
+  J := FOrder[J];
+  Result := FOwner[I] - FOwner[J];
+  if Result = 0 then Result := FSide[I] - FSide[J];
+  if Result = 0 then Result := FOther[I] - FOther[J];
+  if Result = 0 then Result := I - J;
+end;
+
+procedure TLinkEnds.Swap(I, J: Integer);
+var
+  T: Integer;
+begin
+  T := FOrder[I];
+  FOrder[I] := FOrder[J];
+  FOrder[J] := T;
+end;
+
+procedure TLinkEnds.Spread;
+var
+  I, J, K, N, E: Integer;
+begin
+  SetLength(FOrder, FCount);
+  for I := 0 to FCount - 1 do FOrder[I] := I;
+  QuickSort(0, FCount - 1, Compare, Swap);
+  I := 0;
+  while I < FCount do
+  begin
+    J := I;
+    while (J + 1 < FCount) and (FOwner[FOrder[J + 1]] = FOwner[FOrder[I]]) and
+      (FSide[FOrder[J + 1]] = FSide[FOrder[I]]) do Inc(J);
+    N := J - I + 1;
+    for K := I to J do
+    begin
+      E := FOrder[K];
+      with FRect[E] do
+        if FSide[E] < 2 then Pt[E].X := Left + (Right - Left) * (K - I + 1) div (N + 1)
+        else Pt[E].Y := Top + (Bottom - Top) * (K - I + 1) div (N + 1);
+    end;
+    I := J + 1;
+  end;
+end;
+
+{ an open arrow head at Tip along the line from From: its two ends Len back towards From and Half out to
+  either side (Pts[1] the tip); False - the line has no length }
+function ArrowAlong(const From, Tip: TPoint; Len, Half: Integer; var Pts: array of TPoint): Boolean;
+var
+  DX, DY, D: Double;
+begin
+  DX := From.X - Tip.X;
+  DY := From.Y - Tip.Y;
+  D := Sqrt(DX * DX + DY * DY);
+  Result := D >= 1;
+  if not Result then Exit;
+  DX := DX / D;
+  DY := DY / D;
+  Pts[0] := Point(Tip.X + Round(DX * Len - DY * Half), Tip.Y + Round(DY * Len + DX * Half));
+  Pts[1] := Tip;
+  Pts[2] := Point(Tip.X + Round(DX * Len + DY * Half), Tip.Y + Round(DY * Len - DX * Half));
+end;
+
 { a class member's compartment: 0 fields, 1 methods, 2 properties }
 function Compartment(Kind: TCIKind): Integer;
 begin
@@ -325,10 +720,11 @@ begin
   end;
 end;
 
-{ a line along x (Vertical: along y) from A to B (either order), dashed or not }
+{ a line along x (Vertical: along y) from A to B (either order), dashed or not - the dashes where the
+  coordinates put them, so that dashed lines over one another (a trunk, a row's line) meet dash on dash }
 procedure EdgeLine(DC: HDC; Vertical: Boolean; Fixed, A, B: Integer; Color: TColor; Dashed: Boolean);
 var
-  P, E: Integer;
+  P, E, Ph: Integer;
 begin
   if A > B then
   begin
@@ -340,9 +736,267 @@ begin
   P := A;
   while P < B do
   begin
-    if Dashed then E := Min(P + DashOn, B) else E := B;
+    E := B;
+    if Dashed then
+    begin
+      Ph := P mod (DashOn + DashOff);
+      if Ph < 0 then Inc(Ph, DashOn + DashOff);
+      if Ph >= DashOn then
+      begin
+        Inc(P, DashOn + DashOff - Ph);
+        Continue;
+      end;
+      E := Min(P + DashOn - Ph, B);
+    end;
     if Vertical then UIVLine(DC, Fixed, P, E, Color) else UIHLine(DC, P, E, Fixed, Color);
-    P := E + DashOff;
+    P := E;
+  end;
+end;
+
+{ a line through Pts, each stretch along x or y (else straight), dashed or not }
+procedure PathLine(DC: HDC; const Pts: array of TPoint; Color: TColor; Dashed: Boolean);
+var
+  I: Integer;
+begin
+  for I := 1 to High(Pts) do
+    if Pts[I].X = Pts[I - 1].X then EdgeLine(DC, True, Pts[I].X, Pts[I - 1].Y, Pts[I].Y, Color, Dashed)
+    else if Pts[I].Y = Pts[I - 1].Y then EdgeLine(DC, False, Pts[I].Y, Pts[I - 1].X, Pts[I].X, Color, Dashed)
+    else
+    begin
+      MoveToEx(DC, Pts[I - 1].X, Pts[I - 1].Y, nil);
+      LineTo(DC, Pts[I].X, Pts[I].Y);
+    end;
+end;
+
+{ the rectangle Pts lie in }
+function PathBounds(const Pts: array of TPoint): TRect;
+var
+  I: Integer;
+begin
+  Result := Rect(MaxInt, MaxInt, -MaxInt, -MaxInt);
+  for I := 0 to High(Pts) do
+  begin
+    Result.Left := Min(Result.Left, Pts[I].X);
+    Result.Top := Min(Result.Top, Pts[I].Y);
+    Result.Right := Max(Result.Right, Pts[I].X + 1);
+    Result.Bottom := Max(Result.Bottom, Pts[I].Y + 1);
+  end;
+end;
+
+{ ---------------------------------------------------------------- the units' boxes }
+
+type
+  { what ShowUnits and ShowMatrix share: the units shown, a box each, the units the graph does not follow
+    in one box (a bundle of their names, Delphi's units), groups by folder, the links }
+  TUnitsBuilder = class
+  public
+    View: TSdDiagramView;
+    Focus: TUnitNode;
+    Options: TSdDiagramOptions;
+    Shown: TList;             // TUnitNode, a box each in this order
+    Ends: TStringList;        // the units not followed that are used, sorted (Objects: their nodes)
+    Names: TStringList;       // Shown's names, sorted (Objects: the box's index)
+    EndsBox: Integer;         // the box of Ends (-1 none)
+    constructor Create(AView: TSdDiagramView; AFocus: TUnitNode; AOptions: TSdDiagramOptions);
+    destructor Destroy; override;
+    procedure Take(Node: TUnitNode);
+    function BoxOf(Node: TUnitNode): Integer;
+    function FolderGroups(var Groups: TIntArray): Integer;
+    procedure AddBoxes(const Groups: TIntArray; EndsGroup: Integer);
+    procedure AddLinks(FocusOnly, QuietEnds: Boolean);
+  end;
+
+const
+  EndsName = 'Delphi''s units';
+
+constructor TUnitsBuilder.Create(AView: TSdDiagramView; AFocus: TUnitNode; AOptions: TSdDiagramOptions);
+begin
+  inherited Create;
+  View := AView;
+  Focus := AFocus;
+  Options := AOptions;
+  Shown := TList.Create;
+  Ends := TStringList.Create;
+  Ends.Sorted := True;
+  Names := TStringList.Create;
+  EndsBox := -1;
+end;
+
+destructor TUnitsBuilder.Destroy;
+begin
+  Names.Free;
+  Ends.Free;
+  Shown.Free;
+  inherited;
+end;
+
+{ a unit followed (or a project) gets a box, another goes into the bundle when Delphi's units are shown }
+procedure TUnitsBuilder.Take(Node: TUnitNode);
+begin
+  if Node = nil then Exit;
+  if Node.Followed or Node.IsProject then
+  begin
+    if Shown.IndexOf(Node) < 0 then Shown.Add(Node);
+  end
+  else if (doForeign in Options) and (Ends.IndexOf(Node.Name) < 0) then
+    Ends.AddObject(Node.Name, Node);
+end;
+
+{ Node's box: its own, the bundle's for a unit in it; -1 none }
+function TUnitsBuilder.BoxOf(Node: TUnitNode): Integer;
+var
+  I: Integer;
+begin
+  Result := -1;
+  if Node = nil then Exit;
+  if Names.Find(Node.Name, I) and (Shown[Integer(Names.Objects[I])] = Node) then
+    Result := Integer(Names.Objects[I])
+  else if (EndsBox >= 0) and Ends.Find(Node.Name, I) and (Ends.Objects[I] = Node) then
+    Result := EndsBox;
+end;
+
+{ a group per folder of Shown's units, by its path from the project's folder (the project's own by its
+  name), when they lie in two or more; Groups gets each unit's, the result the bundle's (-1: no groups) }
+function TUnitsBuilder.FolderGroups(var Groups: TIntArray): Integer;
+var
+  Folders: TStringList;
+  Home, Dir, Caption: string;
+  I, K: Integer;
+  N: TUnitNode;
+begin
+  Result := -1;
+  SetLength(Groups, 0);
+  Home := '';
+  for I := 0 to Shown.Count - 1 do
+    if TUnitNode(Shown[I]).IsProject then
+    begin
+      Home := ExtractFilePath(TUnitNode(Shown[I]).FileName);
+      Break;
+    end;
+  if (Home = '') and (Focus <> nil) then Home := ExtractFilePath(Focus.FileName);
+  Folders := TStringList.Create;
+  try
+    Folders.Sorted := True;
+    for I := 0 to Shown.Count - 1 do
+    begin
+      Dir := ExtractFilePath(TUnitNode(Shown[I]).FileName);
+      if Folders.IndexOf(Dir) < 0 then Folders.Add(Dir);
+    end;
+    if Folders.Count < 2 then Exit;
+    { the project's folder first, the others by their paths }
+    K := Folders.IndexOf(Home);
+    if K >= 0 then
+      Folders.Objects[K] := TObject(View.AddGroup(ExtractFileName(ExcludeTrailingPathDelimiter(Home))));
+    for I := 0 to Folders.Count - 1 do
+      if I <> K then
+      begin
+        Caption := ExcludeTrailingPathDelimiter(Folders[I]);
+        if Home <> '' then Caption := ExcludeTrailingPathDelimiter(ExtractRelativePath(Home, Folders[I]));
+        if Caption = '' then Caption := Folders[I];
+        Folders.Objects[I] := TObject(View.AddGroup(Caption));
+      end;
+    SetLength(Groups, Shown.Count);
+    for I := 0 to Shown.Count - 1 do
+    begin
+      N := TUnitNode(Shown[I]);
+      Groups[I] := Integer(Folders.Objects[Folders.IndexOf(ExtractFilePath(N.FileName))]);
+    end;
+    if Ends.Count > 0 then Result := View.AddGroup(EndsName);
+  finally
+    Folders.Free;
+  end;
+end;
+
+{ a box per unit of Shown - its icon, its clauses' units as two compartments (the interface's, the
+  implementation's) - in group Groups[I] (none past its end), then the bundle of Ends in EndsGroup: on a
+  unit, its members the places of Focus's clauses that name them, else the units' own files }
+procedure TUnitsBuilder.AddBoxes(const Groups: TIntArray; EndsGroup: Integer);
+var
+  I, K, G, Box: Integer;
+  N: TUnitNode;
+  U: TUnitUse;
+  Kind: string;
+  Icon: TSdIcon;
+begin
+  Names.Clear;
+  Names.Sorted := False;
+  for I := 0 to Shown.Count - 1 do
+  begin
+    N := TUnitNode(Shown[I]);
+    if N.IsProject then
+    begin
+      if IsPackageFile(N.FileName) then Kind := 'package' else Kind := 'program';
+      Icon := iiProject;
+    end
+    else
+    begin
+      Kind := 'unit';
+      Icon := iiUnit;
+    end;
+    if I < Length(Groups) then G := Groups[I] else G := -1;
+    Box := View.AddBox(N.Name, Kind, Icon, False, N.FileName, 1, 1, N.Cyclic, G);
+    Names.AddObject(N.Name, TObject(Box));
+    if not N.Followed then Continue;
+    for K := 0 to N.UsesList.Count - 1 do
+    begin
+      U := TUnitUse(N.UsesList[K]);
+      View.AddMember(Box, Ord(U.Impl), U.Name, U.Name, iiUses, N.FileName, U.Line, U.Col);
+    end;
+  end;
+  Names.Sorted := True;
+  if Ends.Count = 0 then Exit;
+  EndsBox := View.AddBox(EndsName, 'units', iiLibrary, False, '', 0, 0, False, EndsGroup, True);
+  if (Focus <> nil) and not Focus.IsProject then
+  begin
+    for K := 0 to Focus.UsesList.Count - 1 do
+    begin
+      U := TUnitUse(Focus.UsesList[K]);
+      if (U.Target <> nil) and (Ends.IndexOf(U.Target.Name) >= 0) then
+        View.AddMember(EndsBox, Ord(U.Impl), U.Name, U.Name, iiUses, Focus.FileName, U.Line, U.Col);
+    end;
+  end
+  else
+    for I := 0 to Ends.Count - 1 do
+    begin
+      N := TUnitNode(Ends.Objects[I]);
+      if N.FileName <> '' then K := 1 else K := 0;
+      View.AddMember(EndsBox, 0, N.Name, N.Name, iiUses, N.FileName, K, K);
+    end;
+end;
+
+{ a link for each use between two boxes (FocusOnly: Focus's uses and the uses of Focus), one from a unit to
+  the bundle for all of its uses of the units in it - dashed when all are the implementation's, Quiet
+  (QuietEnds) }
+procedure TUnitsBuilder.AddLinks(FocusOnly, QuietEnds: Boolean);
+var
+  I, K, Box, Base: Integer;
+  N: TUnitNode;
+  U: TUnitUse;
+  EndsUsed, EndsDashed: Boolean;
+begin
+  for I := 0 to Shown.Count - 1 do
+  begin
+    N := TUnitNode(Shown[I]);
+    if not N.Followed and not N.IsProject then Continue;
+    Box := BoxOf(N);
+    EndsUsed := False;
+    EndsDashed := True;
+    for K := 0 to N.UsesList.Count - 1 do
+    begin
+      U := TUnitUse(N.UsesList[K]);
+      if U.Target = nil then Continue;
+      if FocusOnly and (N <> Focus) and (U.Target <> Focus) then Continue;
+      Base := BoxOf(U.Target);
+      if Base < 0 then Continue;
+      if Base = EndsBox then
+      begin
+        EndsUsed := True;
+        if not U.Impl then EndsDashed := False;
+      end
+      else
+        View.AddLink(Box, Base, U.Impl, U.Cyclic);
+    end;
+    if EndsUsed then View.AddLink(Box, EndsBox, EndsDashed, False, QuietEnds);
   end;
 end;
 
@@ -356,12 +1010,17 @@ begin
   InitIcons;
   FBoxes := TList.Create;
   FOrder := TList.Create;
+  FGroups := TList.Create;
+  FGroupLinks := TList.Create;
   FKeepOpen := TStringList.Create;
   FFont := TFont.Create;
   FBoldFont := TFont.Create;
   FZoom := 100;
   FSelMember := -1;
+  FMinimap := True;
   FCursors := TSdZoomCursors.Create;
+  { a drag on the small picture ends when the mouse is taken away or on Esc }
+  UIOnPressCancel(Self, MiniCancel);
 end;
 
 destructor TSdDiagramView.Destroy;
@@ -371,6 +1030,8 @@ begin
   FreeAndNil(FPaintBuf);
   FreeAndNil(FOrder);
   FreeAndNil(FBoxes);
+  FreeAndNil(FGroupLinks);
+  FreeAndNil(FGroups);
   FreeAndNil(FKeepOpen);
   FreeAndNil(FBoldFont);
   FreeAndNil(FFont);
@@ -445,14 +1106,21 @@ begin
   for I := 0 to FBoxes.Count - 1 do TObject(FBoxes[I]).Free;
   FBoxes.Clear;
   FOrder.Clear;
+  for I := 0 to FGroups.Count - 1 do TObject(FGroups[I]).Free;
+  FGroups.Clear;
+  for I := 0 to FGroupLinks.Count - 1 do TObject(FGroupLinks[I]).Free;
+  FGroupLinks.Clear;
+  FHub := nil;
   FSel := nil;
+  FSelCol := nil;
   FPrevSel := nil;
   FSelMember := -1;
 end;
 
 { --- the boxes made --- }
 
-procedure TSdDiagramView.BeginBoxes(KeepView: Boolean; Arrow: TSdDiagramArrow; Lanes: Boolean; const EmptyText: string);
+procedure TSdDiagramView.BeginBoxes(KeepView: Boolean; Arrow: TSdDiagramArrow; Lanes: Boolean; const EmptyText: string;
+  ALayout: TSdDiagramLayout);
 var
   I: Integer;
   B: TDiagramBox;
@@ -461,6 +1129,7 @@ begin
   FKeepOpen.Clear;
   FKeepBox := '';
   FKeepMember := '';
+  FKeepCol := '';
   if KeepView then
   begin
     for I := 0 to FBoxes.Count - 1 do
@@ -470,6 +1139,7 @@ begin
       B := TDiagramBox(FSel);
       FKeepBox := B.Name;
       if FSelMember >= 0 then FKeepMember := TDiagramMember(B.Members[FSelMember]).Caption;
+      if FSelCol <> nil then FKeepCol := TDiagramBox(FSelCol).Name;
     end;
   end
   else
@@ -480,11 +1150,24 @@ begin
   ClearBoxes;
   FArrow := Arrow;
   FLanes := Lanes;
+  FLayout := ALayout;
+  FHideIndirect := False;
   FEmptyText := EmptyText;
 end;
 
+function TSdDiagramView.AddGroup(const ACaption: string; Below: Boolean): Integer;
+var
+  G: TDiagramGroup;
+begin
+  G := TDiagramGroup.Create;
+  Result := FGroups.Add(G);
+  G.Caption := ACaption;
+  G.Below := Below;
+  G.Seq := Result;
+end;
+
 function TSdDiagramView.AddBox(const AName, AKind: string; AIcon: TSdIcon; Foreign: Boolean; const AFileName: string;
-  Line, Col: Integer; Marked: Boolean): Integer;
+  Line, Col: Integer; Marked: Boolean; Group: Integer; Bundle: Boolean): Integer;
 var
   B: TDiagramBox;
 begin
@@ -495,10 +1178,21 @@ begin
   B.Icon := AIcon;
   B.Foreign := Foreign;
   B.Marked := Marked;
+  B.Bundle := Bundle;
   B.FileName := AFileName;
   B.Line := Line;
   B.Col := Col;
   B.Open := FKeepOpen.IndexOf(AName) >= 0;
+  if (Group >= 0) and (Group < FGroups.Count) then
+  begin
+    B.Group := TDiagramGroup(FGroups[Group]);
+    B.Group.Boxes.Add(B);
+  end;
+end;
+
+procedure TSdDiagramView.SetHub(Box: Integer);
+begin
+  if (Box >= 0) and (Box < FBoxes.Count) then FHub := FBoxes[Box] else FHub := nil;
 end;
 
 procedure TSdDiagramView.AddMember(Box: Integer; Compartment: Integer; const ACaption, APlain: string; AIcon: TSdIcon;
@@ -517,7 +1211,7 @@ begin
   M.Col := Col;
 end;
 
-procedure TSdDiagramView.AddLink(Box, Base: Integer; Dashed, Marked: Boolean);
+procedure TSdDiagramView.AddLink(Box, Base: Integer; Dashed, Marked, Quiet: Boolean);
 var
   B: TDiagramBox;
   N: Integer;
@@ -528,8 +1222,55 @@ begin
   N := B.BaseBoxes.Count;
   SetLength(B.Dashed, N);
   SetLength(B.LinkMarked, N);
+  SetLength(B.Quiet, N);
+  SetLength(B.Hidden, N);
   B.Dashed[N - 1] := Dashed;
   B.LinkMarked[N - 1] := Marked;
+  B.Quiet[N - 1] := Quiet;
+  B.Hidden[N - 1] := False;
+end;
+
+{ the links other links imply hidden (HideImpliedLinks), the quiet ones no way through }
+procedure TSdDiagramView.HideIndirectLinks;
+var
+  From, Dest: TIntArray;
+  Hidden: array of Boolean;
+  I, K, N: Integer;
+  B: TDiagramBox;
+begin
+  N := 0;
+  for I := 0 to FBoxes.Count - 1 do
+  begin
+    B := TDiagramBox(FBoxes[I]);
+    B.Index := I;
+    Inc(N, B.BaseBoxes.Count);
+  end;
+  SetLength(From, N);
+  SetLength(Dest, N);
+  SetLength(Hidden, N);
+  N := 0;
+  for I := 0 to FBoxes.Count - 1 do
+  begin
+    B := TDiagramBox(FBoxes[I]);
+    for K := 0 to B.BaseBoxes.Count - 1 do
+    begin
+      From[N] := I;
+      Dest[N] := TDiagramBox(B.BaseBoxes[K]).Index;
+      Hidden[N] := B.Quiet[K];
+      Inc(N);
+    end;
+  end;
+  HideImpliedLinks(FBoxes.Count, From, Dest, Hidden);
+  N := 0;
+  for I := 0 to FBoxes.Count - 1 do
+  begin
+    B := TDiagramBox(FBoxes[I]);
+    for K := 0 to B.BaseBoxes.Count - 1 do
+    begin
+      B.Hidden[K] := Hidden[N] and not B.Quiet[K];
+      Inc(N);
+    end;
+  end;
 end;
 
 { the order in which the boxes first appear: each box after the boxes of something outside it links
@@ -571,6 +1312,7 @@ var
   B: TDiagramBox;
 begin
   NumberBoxes;
+  if FHideIndirect then HideIndirectLinks;
   Layout;
   if not FKeepView then FOrigin := Point(0, 0);
   if FKeepBox <> '' then
@@ -579,6 +1321,9 @@ begin
       B := TDiagramBox(FOrder[I]);
       if B.Name <> FKeepBox then Continue;
       FSel := B;
+      if FKeepCol <> '' then
+        for J := 0 to FOrder.Count - 1 do
+          if TDiagramBox(FOrder[J]).Name = FKeepCol then FSelCol := FOrder[J];
       if B.Shown then
         for J := 0 to B.Members.Count - 1 do
           if TDiagramMember(B.Members[J]).Caption = FKeepMember then
@@ -662,33 +1407,50 @@ begin
   EndBoxes;
 end;
 
-{ the units shown: a project's - every unit it reaches, a line for each use between them -, else Focus
-  and its neighbours, a line for each of Focus's uses and for each use of Focus, Focus chosen when
-  nothing else is; a box each, its uses as two compartments (the interface's, the implementation's) }
-procedure TSdDiagramView.ShowUnits(Graph: TUnitGraph; Focus: TUnitNode; Foreign, KeepView: Boolean);
+{ the units shown: a project's - every unit it reaches, a line for each use between them, in layers (in frames
+  by folder: doFolders), the lines to Delphi's units drawn for the box chosen -, else Focus and its neighbours in
+  bands around it: above, the units it uses (Delphi's, its interface's, its implementation's), below, those that
+  use it, a line for each of Focus's uses and for each use of Focus, Focus chosen when nothing else is; a box
+  each, its uses as two compartments (the interface's, the implementation's) }
+procedure TSdDiagramView.ShowUnits(Graph: TUnitGraph; Focus: TUnitNode; Options: TSdDiagramOptions; KeepView: Boolean);
+const
+  BandNames: array[0..3] of string = (EndsName, 'Interface uses', 'Implementation uses', 'Used by');
 var
-  Shown, Roots, Reached: TList;
-  BoxIdx: TStringList;
-  I, K, Box: Integer;
-  N: TUnitNode;
-  U: TUnitUse;
-  Kind: string;
-  Icon: TSdIcon;
+  Bld: TUnitsBuilder;
+  Roots, Reached: TList;
+  Groups: TIntArray;
+  Counts: array[0..3] of Integer;
+  Band: array[0..3] of Integer;
+  I, K, EndsGroup: Integer;
+  Bands: Boolean;
 
-  procedure Take(Node: TUnitNode);
+  { the band of Shown[I]: 1 Focus's interface uses, 2 its implementation's, 3 the units using it; -1 Focus }
+  function BandOf(Node: TUnitNode): Integer;
+  var
+    Q: Integer;
   begin
-    if (Node <> nil) and (Shown.IndexOf(Node) < 0) and (Foreign or Node.Followed or Node.IsProject) then
-      Shown.Add(Node);
+    Result := 3;
+    if Node = Focus then
+    begin
+      Result := -1;
+      Exit;
+    end;
+    for Q := 0 to Focus.UsesList.Count - 1 do
+      if TUnitUse(Focus.UsesList[Q]).Target = Node then
+      begin
+        Result := 1 + Ord(TUnitUse(Focus.UsesList[Q]).Impl);
+        Exit;
+      end;
   end;
 
 begin
-  BeginBoxes(KeepView, daArrow, False, '');
+  Bands := (Focus <> nil) and not Focus.IsProject;
+  if Bands then BeginBoxes(KeepView, daArrow, False, '', dlBands) else BeginBoxes(KeepView, daArrow, False, '');
   if (Focus <> nil) and Focus.IsProject then FEmptyText := Format('%s has no units.', [Focus.Name])
   else if Focus <> nil then FEmptyText := Format('%s uses no unit, and no unit of the project uses it.', [Focus.Name]);
-  Shown := TList.Create;
+  Bld := TUnitsBuilder.Create(Self, Focus, Options);
   Roots := TList.Create;
   Reached := TList.Create;
-  BoxIdx := TStringList.Create;
   try
     if (Graph <> nil) and (Focus <> nil) then
     begin
@@ -696,58 +1458,88 @@ begin
       Roots.Add(Focus);
       Graph.Reach(Roots, nil, nil, Reached);
       if Focus.IsProject then
-        for I := 0 to Reached.Count - 1 do Take(TUnitNode(Reached[I]))
+        for I := 0 to Reached.Count - 1 do Bld.Take(TUnitNode(Reached[I]))
       else
       begin
-        Take(Focus);
-        for K := 0 to Focus.UsesList.Count - 1 do Take(TUnitUse(Focus.UsesList[K]).Target);
+        Bld.Take(Focus);
+        for K := 0 to Focus.UsesList.Count - 1 do Bld.Take(TUnitUse(Focus.UsesList[K]).Target);
         for I := 0 to Graph.Count - 1 do
           for K := 0 to Graph[I].UsesList.Count - 1 do
-            if TUnitUse(Graph[I].UsesList[K]).Target = Focus then Take(Graph[I]);
+            if TUnitUse(Graph[I].UsesList[K]).Target = Focus then Bld.Take(Graph[I]);
       end;
       { alone, a unit shows nothing to say }
-      if Shown.Count = 1 then Shown.Clear;
+      if (Bld.Shown.Count = 1) and (Bld.Ends.Count = 0) then Bld.Shown.Clear;
     end;
-    for I := 0 to Shown.Count - 1 do
+    EndsGroup := -1;
+    if Bands and (Bld.Shown.Count > 0) then
     begin
-      N := TUnitNode(Shown[I]);
-      if N.IsProject then
+      { the bands that have units, in their order, with their counts }
+      FillChar(Counts, SizeOf(Counts), 0);
+      Counts[0] := Bld.Ends.Count;
+      SetLength(Groups, Bld.Shown.Count);
+      for I := 0 to Bld.Shown.Count - 1 do
       begin
-        if IsPackageFile(N.FileName) then Kind := 'package' else Kind := 'program';
-        Icon := iiProject;
-      end
-      else
-      begin
-        Kind := 'unit';
-        Icon := iiUnit;
+        Groups[I] := BandOf(TUnitNode(Bld.Shown[I]));
+        if Groups[I] >= 0 then Inc(Counts[Groups[I]]);
       end;
-      Box := AddBox(N.Name, Kind, Icon, not (N.Followed or N.IsProject), N.FileName, 1, 1, N.Cyclic);
-      BoxIdx.AddObject(N.Name, TObject(Box));
-      if not N.Followed then Continue;
-      for K := 0 to N.UsesList.Count - 1 do
-      begin
-        U := TUnitUse(N.UsesList[K]);
-        AddMember(Box, Ord(U.Impl), U.Name, U.Name, iiUses, N.FileName, U.Line, U.Col);
-      end;
-    end;
-    BoxIdx.Sorted := True;
-    for I := 0 to Shown.Count - 1 do
+      for K := 0 to 3 do
+        if Counts[K] > 0 then Band[K] := AddGroup(BandNames[K], K = 3)
+        else Band[K] := -1;
+      for I := 0 to High(Groups) do
+        if Groups[I] >= 0 then Groups[I] := Band[Groups[I]];
+      EndsGroup := Band[0];
+    end
+    else if doFolders in Options then
+      EndsGroup := Bld.FolderGroups(Groups);
+    Bld.AddBoxes(Groups, EndsGroup);
+    if Bands then
     begin
-      N := TUnitNode(Shown[I]);
-      for K := 0 to N.UsesList.Count - 1 do
-      begin
-        U := TUnitUse(N.UsesList[K]);
-        if (U.Target <> nil) and (Focus.IsProject or (N = Focus) or (U.Target = Focus)) and
-          BoxIdx.Find(U.Target.Name, Box) then
-          AddLink(I, Integer(BoxIdx.Objects[Box]), U.Impl, U.Cyclic);
-      end;
+      SetHub(Bld.BoxOf(Focus));
+      if (FKeepBox = '') and (Bld.Shown.Count > 0) then FKeepBox := Focus.Name;
     end;
-    if (Focus <> nil) and not Focus.IsProject and (FKeepBox = '') then FKeepBox := Focus.Name;
+    Bld.AddLinks(Bands, not Bands);
   finally
-    BoxIdx.Free;
     Reached.Free;
     Roots.Free;
-    Shown.Free;
+    Bld.Free;
+  end;
+  FHideIndirect := (doHideIndirect in Options) and not Bands;
+  EndBoxes;
+  MakeVisible;
+end;
+
+{ every unit the graph's projects and Focus reach, followed (a project's file too), and Delphi's in one row
+  (doForeign); in groups by folder (doFolders); Focus's row in bold and chosen when nothing else is }
+procedure TSdDiagramView.ShowMatrix(Graph: TUnitGraph; Focus: TUnitNode; Options: TSdDiagramOptions; KeepView: Boolean);
+var
+  Bld: TUnitsBuilder;
+  Roots, Reached: TList;
+  Groups: TIntArray;
+  I, EndsGroup: Integer;
+begin
+  BeginBoxes(KeepView, daArrow, False, 'The project has no units.', dlMatrix);
+  Bld := TUnitsBuilder.Create(Self, Focus, Options);
+  Roots := TList.Create;
+  Reached := TList.Create;
+  try
+    if Graph <> nil then
+    begin
+      for I := 0 to Graph.Count - 1 do
+        if Graph[I].IsProject then Roots.Add(Graph[I]);
+      if (Focus <> nil) and (Roots.IndexOf(Focus) < 0) then Roots.Add(Focus);
+      Graph.Reach(Roots, nil, nil, Reached);
+      for I := 0 to Reached.Count - 1 do Bld.Take(TUnitNode(Reached[I]));
+    end;
+    EndsGroup := -1;
+    if doFolders in Options then EndsGroup := Bld.FolderGroups(Groups);
+    Bld.AddBoxes(Groups, EndsGroup);
+    SetHub(Bld.BoxOf(Focus));
+    if (FKeepBox = '') and (Focus <> nil) and (Bld.BoxOf(Focus) >= 0) then FKeepBox := Focus.Name;
+    Bld.AddLinks(False, False);
+  finally
+    Reached.Free;
+    Roots.Free;
+    Bld.Free;
   end;
   EndBoxes;
   MakeVisible;
@@ -762,12 +1554,27 @@ begin
   ToName := '';
   if FSel = nil then Exit;
   B := TDiagramBox(FSel);
-  if FSelMember >= 0 then
+  if FSelCol <> nil then
   begin
+    { a matrix's cell: its row's unit and its column's - Delphi's units' row or column asks for none }
+    if B.Bundle or TDiagramBox(FSelCol).Bundle or (FSelCol = FSel) then Exit;
     FromName := B.Name;
+    ToName := TDiagramBox(FSelCol).Name;
+  end
+  else if FSelMember >= 0 then
+  begin
+    { a member of the bundle of Delphi's units: the unit of the box chosen before uses it }
+    if B.Bundle then
+    begin
+      if (FPrevSel = nil) or (FBoxes.IndexOf(FPrevSel) < 0) or TDiagramBox(FPrevSel).Bundle then Exit;
+      FromName := TDiagramBox(FPrevSel).Name;
+    end
+    else
+      FromName := B.Name;
     ToName := TDiagramMember(B.Members[FSelMember]).Plain;
   end
-  else if (FPrevSel <> nil) and (FPrevSel <> FSel) and (FBoxes.IndexOf(FPrevSel) >= 0) then
+  else if (FPrevSel <> nil) and (FPrevSel <> FSel) and (FBoxes.IndexOf(FPrevSel) >= 0) and not B.Bundle and
+    not TDiagramBox(FPrevSel).Bundle then
   begin
     FromName := TDiagramBox(FPrevSel).Name;
     ToName := B.Name;
@@ -847,6 +1654,19 @@ begin
       B.R := Rect(0, 0, W, H);
       B.Layer := -1;
     end;
+    if FLayout = dlMatrix then
+    begin
+      { a row's head: its number, its icon and its name (in bold: the widest); the cells as wide as the
+        columns' numbers and as high as a row }
+      SelectObject(DC, FFont.Handle);
+      FNumW := UITextWidth(DC, StringOfChar('8', Length(IntToStr(Max(9, FBoxes.Count)))));
+      FCell := Max(FRowH, FNumW + S(6));
+      W := 0;
+      SelectObject(DC, FBoldFont.Handle);
+      for I := 0 to FBoxes.Count - 1 do W := Max(W, UITextWidth(DC, TDiagramBox(FBoxes[I]).Name));
+      FHeadW := S(Pad) + FNumW + S(IconGap) + FIcon + S(IconGap) + W + S(Pad);
+      for I := 0 to FBoxes.Count - 1 do TDiagramBox(FBoxes[I]).R := Rect(0, 0, FHeadW, FCell);
+    end;
     SelectObject(DC, OldFont);
   finally
     DeleteDC(DC);
@@ -882,20 +1702,565 @@ end;
   width }
 procedure TSdDiagramView.Arrange;
 var
-  WrapRight, Pass, Shift: Integer;
+  WrapRight, Pass, Shift, I: Integer;
+  B: TDiagramBox;
 begin
   FOrder.Clear;
+  for I := 0 to FBoxes.Count - 1 do
+  begin
+    B := TDiagramBox(FBoxes[I]);
+    B.Index := I;
+    SetLength(B.Routes, 0);
+    SetLength(B.Routes, B.BaseBoxes.Count);
+  end;
   if HandleAllocated then FLayoutWidth := Width else FLayoutWidth := 0;
   { the rows wrap at the window's width at every zoom: zoomed out a row holds more boxes }
   if FLayoutWidth > 0 then WrapRight := FLayoutWidth - GetSystemMetrics(SM_CXVSCROLL) - S(Margin)
   else WrapRight := 800;
-  { placed twice when lanes are needed: again in the width they leave }
-  for Pass := 0 to 1 do
+  case FLayout of
+    dlBands: PlaceBands(WrapRight);
+    dlMatrix: PlaceMatrix;
+  else
+    if FGroups.Count > 0 then
+      PlaceClusters(WrapRight)
+    else
+      { placed twice when lanes are needed: again in the width they leave }
+      for Pass := 0 to 1 do
+      begin
+        Shift := Route(Place(WrapRight, FMaxLayer));
+        { lanes that would leave less than half of the width: the rows keep it, the diagram grows wider }
+        if (Shift = 0) or (Shift > WrapRight div 2) then Break;
+        WrapRight := Max(S(Margin + MinBoxWidth), WrapRight - Shift);
+      end;
+    if not FLanes then SpreadLinkEnds;
+  end;
+end;
+
+{ the box's line to its base K is drawn whether a box is chosen or not: not a quiet one, not one other lines
+  imply (FHideIndirect), not one between two groups' frames (dlLayers: their groups' line stands for it) }
+function TSdDiagramView.LinkAlways(Box: TObject; K: Integer): Boolean;
+var
+  B: TDiagramBox;
+begin
+  B := TDiagramBox(Box);
+  Result := not B.Quiet[K] and not B.Hidden[K] and
+    ((FLayout <> dlLayers) or (FGroups.Count = 0) or (B.Group = TDiagramBox(B.BaseBoxes[K]).Group));
+end;
+
+{ dlLayers' straight lines: their ends spread along the sides they meet (TLinkEnds) - the boxes' lines drawn
+  for every box (not the quiet ones, those other lines imply, those between two groups: they go from side's
+  middle to side's middle while their box is chosen) as two corners of their TRoute, the groups' lines in their
+  SP and TP }
+procedure TSdDiagramView.SpreadLinkEnds;
+var
+  Ends: TLinkEnds;
+  Idx: TIntArray;
+  I, K, N: Integer;
+  B, Base: TDiagramBox;
+  L: TDiagramGroupLink;
+  SP, TP: TPoint;
+begin
+  Ends := TLinkEnds.Create;
+  try
+    N := 0;
+    for I := 0 to FBoxes.Count - 1 do Inc(N, TDiagramBox(FBoxes[I]).BaseBoxes.Count);
+    SetLength(Idx, 2 * (N + FGroupLinks.Count));
+    N := 0;
+    for I := 0 to FBoxes.Count - 1 do
+    begin
+      B := TDiagramBox(FBoxes[I]);
+      for K := 0 to B.BaseBoxes.Count - 1 do
+      begin
+        if not LinkAlways(B, K) then Continue;
+        Base := TDiagramBox(B.BaseBoxes[K]);
+        FacingEnds(B.R, Base.R, SP, TP);
+        Idx[N] := Ends.Add(I, B.R, SP, TP);
+        Idx[N + 1] := Ends.Add(Base.Index, Base.R, TP, SP);
+        Inc(N, 2);
+      end;
+    end;
+    for I := 0 to FGroupLinks.Count - 1 do
+    begin
+      L := TDiagramGroupLink(FGroupLinks[I]);
+      FacingEnds(L.From.R, L.Dest.R, SP, TP);
+      L.SP := SP;
+      L.TP := TP;
+      if L.Hidden then Continue;
+      Idx[N] := Ends.Add(FBoxes.Count + FGroups.IndexOf(L.From), L.From.R, SP, TP);
+      Idx[N + 1] := Ends.Add(FBoxes.Count + FGroups.IndexOf(L.Dest), L.Dest.R, TP, SP);
+      Inc(N, 2);
+    end;
+    Ends.Spread;
+    N := 0;
+    for I := 0 to FBoxes.Count - 1 do
+    begin
+      B := TDiagramBox(FBoxes[I]);
+      for K := 0 to B.BaseBoxes.Count - 1 do
+      begin
+        if not LinkAlways(B, K) then Continue;
+        SetLength(B.Routes[K].Pts, 2);
+        B.Routes[K].Pts[0] := Ends.Pt[Idx[N]];
+        B.Routes[K].Pts[1] := Ends.Pt[Idx[N + 1]];
+        Inc(N, 2);
+      end;
+    end;
+    for I := 0 to FGroupLinks.Count - 1 do
+    begin
+      L := TDiagramGroupLink(FGroupLinks[I]);
+      if L.Hidden then Continue;
+      L.SP := Ends.Pt[Idx[N]];
+      L.TP := Ends.Pt[Idx[N + 1]];
+      Inc(N, 2);
+    end;
+  finally
+    Ends.Free;
+  end;
+end;
+
+{ the groups' links to one another (Bases, a group's layer by them) and the lines between two groups that
+  stand for the boxes' (FGroupLinks: their count, dashed when all are, marked when one is; FHideIndirect -
+  those the others imply hidden, as the boxes' are) }
+procedure TSdDiagramView.LinkGroups;
+var
+  I, K, J: Integer;
+  B: TDiagramBox;
+  G, H: TDiagramGroup;
+  L: TDiagramGroupLink;
+  From, Dest: TIntArray;
+  Hidden: array of Boolean;
+begin
+  for I := 0 to FGroupLinks.Count - 1 do TObject(FGroupLinks[I]).Free;
+  FGroupLinks.Clear;
+  for I := 0 to FGroups.Count - 1 do
   begin
-    Shift := Route(Place(WrapRight, FMaxLayer));
-    { lanes that would leave less than half of the width: the rows keep it, the diagram grows wider }
-    if (Shift = 0) or (Shift > WrapRight div 2) then Break;
-    WrapRight := Max(S(Margin + MinBoxWidth), WrapRight - Shift);
+    G := TDiagramGroup(FGroups[I]);
+    G.Bases.Clear;
+    G.Layer := -1;
+  end;
+  for I := 0 to FBoxes.Count - 1 do
+  begin
+    B := TDiagramBox(FBoxes[I]);
+    G := B.Group;
+    if G = nil then Continue;
+    for K := 0 to B.BaseBoxes.Count - 1 do
+    begin
+      H := TDiagramBox(B.BaseBoxes[K]).Group;
+      if (H = nil) or (H = G) then Continue;
+      if G.Bases.IndexOf(H) < 0 then G.Bases.Add(H);
+      L := nil;
+      for J := 0 to FGroupLinks.Count - 1 do
+        if (TDiagramGroupLink(FGroupLinks[J]).From = G) and (TDiagramGroupLink(FGroupLinks[J]).Dest = H) then
+        begin
+          L := FGroupLinks[J];
+          Break;
+        end;
+      if L = nil then
+      begin
+        L := TDiagramGroupLink.Create;
+        FGroupLinks.Add(L);
+        L.From := G;
+        L.Dest := H;
+        L.Dashed := True;
+      end;
+      Inc(L.Count);
+      if not B.Dashed[K] then L.Dashed := False;
+      if B.LinkMarked[K] then L.Marked := True;
+    end;
+  end;
+  for I := 0 to FGroups.Count - 1 do GroupLayerOf(TDiagramGroup(FGroups[I]));
+  if not FHideIndirect or (FGroupLinks.Count = 0) then Exit;
+  SetLength(From, FGroupLinks.Count);
+  SetLength(Dest, FGroupLinks.Count);
+  SetLength(Hidden, FGroupLinks.Count);
+  for J := 0 to FGroupLinks.Count - 1 do
+  begin
+    L := FGroupLinks[J];
+    From[J] := FGroups.IndexOf(L.From);
+    Dest[J] := FGroups.IndexOf(L.Dest);
+    Hidden[J] := False;
+  end;
+  HideImpliedLinks(FGroups.Count, From, Dest, Hidden);
+  for J := 0 to FGroupLinks.Count - 1 do TDiagramGroupLink(FGroupLinks[J]).Hidden := Hidden[J];
+end;
+
+{ dlLayers with groups: each group a frame - its caption on top, its boxes inside in the order of their layers,
+  in rows about as wide as the frame is high -, the frames in the order of their layers by the groups' links (the groups used first)
+  side by side, a row full at WrapRight going on below }
+procedure TSdDiagramView.PlaceClusters(WrapRight: Integer);
+var
+  I, K, N, X, W, H, GW, RowTop, RowH, Sum, Widest, Pad2: Integer;
+  G: TDiagramGroup;
+  B: TDiagramBox;
+  List, Boxes: TList;
+  First: Boolean;
+begin
+  LinkGroups;
+  Pad2 := S(ClusterPad);
+  List := TList.Create;
+  Boxes := TList.Create;
+  try
+    { inside each frame: the boxes by their layers (the units used first) in rows wrapping at the frame's width;
+      their places relative to the frame's top left for now, the frame's size in G.R }
+    for I := 0 to FGroups.Count - 1 do
+    begin
+      G := TDiagramGroup(FGroups[I]);
+      N := G.Boxes.Count;
+      Sum := 0;
+      Widest := 0;
+      for K := 0 to N - 1 do
+      begin
+        B := TDiagramBox(G.Boxes[K]);
+        Inc(Sum, B.R.Right - B.R.Left + S(ColGap));
+        Widest := Max(Widest, B.R.Right - B.R.Left);
+      end;
+      if N > 0 then GW := Round(Sum / N * Sqrt(N * 1.5)) else GW := 0;
+      GW := Max(Widest, Min(GW, WrapRight - S(Margin) - 2 * Pad2));
+      List.Clear;
+      for K := 0 to N - 1 do List.Add(G.Boxes[K]);
+      List.Sort(CompareLayer);
+      X := Pad2;
+      RowTop := FHeadH + Pad2;
+      RowH := 0;
+      W := 0;
+      First := True;
+      for K := 0 to List.Count - 1 do
+      begin
+        B := TDiagramBox(List[K]);
+        if not First and (X + B.R.Right - B.R.Left > Pad2 + GW) then
+        begin
+          Inc(RowTop, RowH + S(RowGap) div 2);
+          RowH := 0;
+          X := Pad2;
+        end;
+        H := B.R.Bottom - B.R.Top;
+        B.R := Rect(X, RowTop, X + B.R.Right - B.R.Left, RowTop + H);
+        RowH := Max(RowH, H);
+        W := Max(W, B.R.Right);
+        Inc(X, B.R.Right - B.R.Left + S(ColGap));
+        First := False;
+      end;
+      G.R := Rect(0, 0, Max(W + Pad2, S(MinBoxWidth)), RowTop + RowH + Pad2);
+    end;
+    { the frames by their layers (the groups used first), side by side in rows that wrap at WrapRight }
+    List.Clear;
+    for I := 0 to FGroups.Count - 1 do List.Add(FGroups[I]);
+    List.Sort(CompareGroupLayer);
+    FSize := Point(0, 0);
+    X := S(Margin);
+    RowTop := S(Margin) + FTopSpace;
+    RowH := 0;
+    for I := 0 to List.Count - 1 do
+    begin
+      G := TDiagramGroup(List[I]);
+      W := G.R.Right - G.R.Left;
+      H := G.R.Bottom - G.R.Top;
+      if (X > S(Margin)) and (X + W > WrapRight) then
+      begin
+        Inc(RowTop, RowH + S(ClusterGap));
+        RowH := 0;
+        X := S(Margin);
+      end;
+      G.R := Rect(X, RowTop, X + W, RowTop + H);
+      for K := 0 to G.Boxes.Count - 1 do OffsetRect(TDiagramBox(G.Boxes[K]).R, X, RowTop);
+      RowH := Max(RowH, H);
+      FSize.X := Max(FSize.X, G.R.Right + S(Margin));
+      Inc(X, W + S(ClusterGap));
+    end;
+    FSize.Y := RowTop + RowH + S(Margin);
+    { the keyboard's order: the frames from the top left, each one's boxes in their rows }
+    List.Clear;
+    for I := 0 to FGroups.Count - 1 do List.Add(FGroups[I]);
+    List.Sort(CompareGroupPlace);
+    for I := 0 to List.Count - 1 do
+    begin
+      Boxes.Assign(TDiagramGroup(List[I]).Boxes);
+      Boxes.Sort(CompareBoxPlace);
+      for K := 0 to Boxes.Count - 1 do FOrder.Add(Boxes[K]);
+    end;
+    { a box outside every group (none is made so): after them }
+    for I := 0 to FBoxes.Count - 1 do
+      if TDiagramBox(FBoxes[I]).Group = nil then
+      begin
+        B := TDiagramBox(FBoxes[I]);
+        OffsetRect(B.R, S(Margin) - B.R.Left, FSize.Y - B.R.Top);
+        FSize.Y := B.R.Bottom + S(Margin);
+        FSize.X := Max(FSize.X, B.R.Right + S(Margin));
+        FOrder.Add(B);
+      end;
+  finally
+    Boxes.Free;
+    List.Free;
+  end;
+end;
+
+{ dlBands: the hub in the middle, the groups above it (not Below) as bands over it, the others under it, in
+  the order they were added; a band its caption, then its boxes in rows - each row in two halves left and
+  right of the trunk under the hub's middle, as wide as the window lets them be. The lines: from a box above
+  down to a line under its row, along it to the trunk and down the trunk to the hub's top; from a box below up
+  to a line above its row, along it and up the trunk to the hub's bottom; the arrow heads at the box used }
+procedure TSdDiagramView.PlaceBands(WrapRight: Integer);
+var
+  RowFirst, RowSplit, RowEnd, RowLeftW, RowRightW: TIntArray;
+  RowGroup: array of TDiagramGroup;
+  Hub, B, Base: TDiagramBox;
+  G: TDiagramGroup;
+  I, K, J, R, NR, Gap, Trunk, Avail, Half, Limit, W, Best, LeftW, RightW, LeftExt, RightExt, HubW, Left0, CX, X,
+    Y, RowTop, RowH: Integer;
+
+  function BoxW(Index: Integer): Integer;
+  begin
+    with TDiagramBox(G.Boxes[Index]).R do Result := Right - Left;
+  end;
+
+  { the boxes S .. E - 1 of G side by side, Gap apart }
+  function Span(S, E: Integer): Integer;
+  var
+    Q: Integer;
+  begin
+    Result := 0;
+    for Q := S to E - 1 do
+    begin
+      if Q > S then Inc(Result, Gap);
+      Inc(Result, BoxW(Q));
+    end;
+  end;
+
+  procedure SetPts(Box: TDiagramBox; K: Integer; const P: array of TPoint);
+  var
+    Q: Integer;
+  begin
+    SetLength(Box.Routes[K].Pts, Length(P));
+    for Q := 0 to High(P) do Box.Routes[K].Pts[Q] := P[Q];
+  end;
+
+  { a band's rows from the top, Y below the last }
+  procedure PlaceRows(Below: Boolean);
+  var
+    Q, P: Integer;
+  begin
+    for Q := 0 to NR - 1 do
+    begin
+      if RowGroup[Q].Below <> Below then Continue;
+      G := RowGroup[Q];
+      if (Q = 0) or (RowGroup[Q - 1] <> G) then
+      begin
+        { the band's caption }
+        G.R := Rect(S(Margin), Y, CX - Trunk div 2 - S(Pad), Y + FRowH);
+        Inc(Y, FRowH + S(CaptionGap));
+      end;
+      if Below then RowTop := Y + 2 * S(BusTop) else RowTop := Y;
+      RowH := 0;
+      X := CX - Trunk div 2 - RowLeftW[Q];
+      for P := RowFirst[Q] to RowEnd[Q] - 1 do
+      begin
+        if P = RowSplit[Q] then X := CX + Trunk - Trunk div 2;
+        B := TDiagramBox(G.Boxes[P]);
+        W := B.R.Right - B.R.Left;
+        B.R := Rect(X, RowTop, X + W, RowTop + B.R.Bottom - B.R.Top);
+        RowH := Max(RowH, B.R.Bottom - B.R.Top);
+        Inc(X, W + Gap);
+        FOrder.Add(B);
+      end;
+      for P := RowFirst[Q] to RowEnd[Q] - 1 do
+      begin
+        B := TDiagramBox(G.Boxes[P]);
+        if Below then B.Bus := Y + S(BusTop)
+        else B.Bus := RowTop + RowH + S(ArrowLen) + S(BusTop);
+      end;
+      if Below then Y := RowTop + RowH + S(BandRowGap)
+      else Y := RowTop + RowH + S(ArrowLen) + S(BusTop) + S(BandRowGap);
+      FSize.X := Max(FSize.X, X - Gap + S(Margin));
+      if (Q = NR - 1) or (RowGroup[Q + 1] <> G) then Inc(Y, S(BandGap));
+    end;
+  end;
+
+begin
+  Hub := TDiagramBox(FHub);
+  Gap := S(ColGap);
+  Trunk := S(TrunkGap);
+  Avail := Max(S(MinBoxWidth), WrapRight - S(Margin) - Trunk);
+  { the rows: as many boxes as half the width holds left of the trunk, then right of it (a box wider than
+    that alone in its half); the last row of a band split where its halves are nearest in width }
+  Half := Max(S(MinBoxWidth), Avail div 2);
+  NR := 0;
+  for I := 0 to FGroups.Count - 1 do
+  begin
+    G := TDiagramGroup(FGroups[I]);
+    K := 0;
+    while K < G.Boxes.Count do
+    begin
+      J := K + 1;
+      W := BoxW(K);
+      while (J < G.Boxes.Count) and (W + Gap + BoxW(J) <= Half) do
+      begin
+        Inc(W, Gap + BoxW(J));
+        Inc(J);
+      end;
+      Limit := W;
+      R := J;
+      W := 0;
+      while (J < G.Boxes.Count) and (((W = 0) and (BoxW(J) <= Half)) or ((W > 0) and (W + Gap + BoxW(J) <= Half))) do
+      begin
+        if W > 0 then Inc(W, Gap);
+        Inc(W, BoxW(J));
+        Inc(J);
+      end;
+      Limit := Max(Limit, W);
+      if NR >= Length(RowFirst) then
+      begin
+        SetLength(RowFirst, 2 * NR + 4);
+        SetLength(RowSplit, 2 * NR + 4);
+        SetLength(RowEnd, 2 * NR + 4);
+        SetLength(RowLeftW, 2 * NR + 4);
+        SetLength(RowRightW, 2 * NR + 4);
+        SetLength(RowGroup, 2 * NR + 4);
+      end;
+      RowFirst[NR] := K;
+      RowEnd[NR] := J;
+      RowGroup[NR] := G;
+      RowSplit[NR] := R;
+      RowLeftW[NR] := Span(K, R);
+      RowRightW[NR] := Span(R, J);
+      if J = G.Boxes.Count then
+      begin
+        Best := Abs(RowLeftW[NR] - RowRightW[NR]);
+        for R := K to J do
+        begin
+          LeftW := Span(K, R);
+          RightW := Span(R, J);
+          if (Abs(LeftW - RightW) < Best) and (LeftW <= Limit) and (RightW <= Limit) then
+          begin
+            Best := Abs(LeftW - RightW);
+            RowSplit[NR] := R;
+            RowLeftW[NR] := LeftW;
+            RowRightW[NR] := RightW;
+          end;
+        end;
+      end;
+      Inc(NR);
+      K := J;
+    end;
+  end;
+  { the trunk's x: the widest halves left and right of it, the hub across it; the whole in the window's
+    middle when it fits }
+  if Hub <> nil then HubW := Hub.R.Right - Hub.R.Left else HubW := 0;
+  LeftExt := HubW div 2;
+  RightExt := HubW - HubW div 2;
+  for I := 0 to NR - 1 do
+  begin
+    LeftExt := Max(LeftExt, RowLeftW[I] + Trunk div 2);
+    RightExt := Max(RightExt, RowRightW[I] + Trunk - Trunk div 2);
+  end;
+  Left0 := S(Margin);
+  if Left0 + LeftExt + RightExt < WrapRight then Left0 := S(Margin) + (WrapRight - S(Margin) - LeftExt - RightExt) div 2;
+  CX := Left0 + LeftExt;
+  FSize := Point(0, 0);
+  Y := S(Margin) + FTopSpace;
+  PlaceRows(False);
+  if Hub <> nil then
+  begin
+    W := Hub.R.Right - Hub.R.Left;
+    Hub.R := Rect(CX - W div 2, Y, CX - W div 2 + W, Y + Hub.R.Bottom - Hub.R.Top);
+    FOrder.Add(Hub);
+    FSize.X := Max(FSize.X, Hub.R.Right + S(Margin));
+    Y := Hub.R.Bottom + S(BandGap) + S(BandRowGap);
+  end;
+  PlaceRows(True);
+  FSize.Y := Y + S(Margin);
+  for I := 0 to FGroups.Count - 1 do
+  begin
+    G := TDiagramGroup(FGroups[I]);
+    FSize.X := Max(FSize.X, G.R.Left + S(MinBoxWidth));
+  end;
+  { a box in no band but the hub (none is made so): under the rest }
+  for I := 0 to FBoxes.Count - 1 do
+  begin
+    B := TDiagramBox(FBoxes[I]);
+    if (B.Group <> nil) or (B = Hub) then Continue;
+    OffsetRect(B.R, S(Margin) - B.R.Left, FSize.Y - B.R.Top);
+    FSize.Y := B.R.Bottom + S(Margin);
+    FSize.X := Max(FSize.X, B.R.Right + S(Margin));
+    FOrder.Add(B);
+  end;
+  { the lines between the hub and the bands' boxes as trees through the trunk; any other straight }
+  if Hub = nil then Exit;
+  for I := 0 to FBoxes.Count - 1 do
+  begin
+    B := TDiagramBox(FBoxes[I]);
+    for K := 0 to B.BaseBoxes.Count - 1 do
+    begin
+      Base := TDiagramBox(B.BaseBoxes[K]);
+      if (B = Hub) and (Base.Group <> nil) and not Base.Group.Below then
+        SetPts(B, K, [Point(CX, Hub.R.Top - 1), Point(CX, Base.Bus), Point(Base.Center, Base.Bus),
+          Point(Base.Center, Base.R.Bottom)])
+      else if (Base = Hub) and (B.Group <> nil) and not B.Group.Below then
+        SetPts(B, K, [Point(B.Center, B.R.Bottom), Point(B.Center, B.Bus), Point(CX, B.Bus),
+          Point(CX, Hub.R.Top - 1)])
+      else if (Base = Hub) and (B.Group <> nil) then
+        SetPts(B, K, [Point(B.Center, B.R.Top - 1), Point(B.Center, B.Bus), Point(CX, B.Bus),
+          Point(CX, Hub.R.Bottom)]);
+    end;
+  end;
+end;
+
+{ dlMatrix: a row per box under the columns' numbers - by group (their layers by their links, then the order
+  they were added in; a caption line before each), inside one by layer, then by name -; a box's number is its
+  row's and its column's }
+procedure TSdDiagramView.PlaceMatrix;
+var
+  Groups, List: TList;
+  I, K, Y, Num, X0: Integer;
+  G: TDiagramGroup;
+  B: TDiagramBox;
+begin
+  Groups := TList.Create;
+  List := TList.Create;
+  try
+    if FGroups.Count > 0 then
+    begin
+      LinkGroups;
+      for I := 0 to FGroups.Count - 1 do Groups.Add(FGroups[I]);
+      Groups.Sort(CompareGroupLayer);
+    end;
+    { the boxes outside every group first (all of them without groups) }
+    Groups.Insert(0, nil);
+    Y := S(Margin) + FTopSpace + FCell;
+    Num := 0;
+    FSize := Point(0, 0);
+    for I := 0 to Groups.Count - 1 do
+    begin
+      G := Groups[I];
+      List.Clear;
+      for K := 0 to FBoxes.Count - 1 do
+        if TDiagramBox(FBoxes[K]).Group = G then List.Add(FBoxes[K]);
+      if List.Count = 0 then Continue;
+      List.Sort(CompareLayerName);
+      if G <> nil then
+      begin
+        G.R := Rect(S(Margin), Y, S(Margin), Y + FRowH);
+        Inc(Y, FRowH);
+      end;
+      for K := 0 to List.Count - 1 do
+      begin
+        B := TDiagramBox(List[K]);
+        Inc(Num);
+        B.Num := Num;
+        B.R := Rect(S(Margin), Y, S(Margin) + FHeadW, Y + FCell);
+        Inc(Y, FCell);
+        FOrder.Add(B);
+      end;
+    end;
+    X0 := S(Margin) + FHeadW;
+    for I := 0 to FOrder.Count - 1 do
+    begin
+      B := TDiagramBox(FOrder[I]);
+      B.ColX := X0 + (B.Num - 1) * FCell;
+    end;
+    FSize := Point(X0 + Num * FCell + S(Margin), Y + S(Margin));
+    for I := 0 to FGroups.Count - 1 do TDiagramGroup(FGroups[I]).R.Right := X0 + Num * FCell;
+  finally
+    List.Free;
+    Groups.Free;
   end;
 end;
 
@@ -1127,7 +2492,7 @@ var
   B: TDiagramBox;
 begin
   B := TDiagramBox(Box);
-  if (B = nil) or not B.HasButton or (B.Open = Value) then Exit;
+  if (B = nil) or not B.HasButton or (B.Open = Value) or (FLayout = dlMatrix) then Exit;
   B.Open := Value;
   if (FSel = B) and not Value then FSelMember := -1;
   LayoutKeeping(B, Point(0, 0), FZoom);
@@ -1137,6 +2502,7 @@ procedure TSdDiagramView.ExpandAll(Value: Boolean);
 var
   I: Integer;
 begin
+  if FLayout = dlMatrix then Exit;
   for I := 0 to FBoxes.Count - 1 do
     with TDiagramBox(FBoxes[I]) do
       if HasButton then Open := Value;
@@ -1148,7 +2514,8 @@ function TSdDiagramView.CanExpand: Boolean;
 var
   I: Integer;
 begin
-  Result := True;
+  Result := FLayout <> dlMatrix;
+  if not Result then Exit;
   for I := 0 to FBoxes.Count - 1 do
     with TDiagramBox(FBoxes[I]) do
       if HasButton and not Open then Exit;
@@ -1303,9 +2670,15 @@ end;
 
 { --- scrolling --- }
 
+{ the diagram, and under it room for the small picture: every box can be scrolled out from under it }
 function TSdDiagramView.ContentSize: TPoint;
+var
+  R: TRect;
+  Scale: Double;
 begin
   Result := FSize;
+  R := MiniRect(ClientWidth, ClientHeight, Scale);
+  if not IsRectEmpty(R) then Inc(Result.Y, R.Bottom - R.Top + MiniMargin);
 end;
 
 function TSdDiagramView.LineSize: Integer;
@@ -1355,7 +2728,78 @@ begin
   Result.Bottom := Result.Top + E;
 end;
 
-procedure TSdDiagramView.HitTest(X, Y: Integer; out Box: TObject; out Member: Integer; out OnButton: Boolean);
+{ dlMatrix: where the columns' numbers end (client y) and the rows' heads (client x) - both stay in the window
+  as it scrolls }
+function TSdDiagramView.MatrixHeadBottom: Integer;
+begin
+  Result := FTopSpace + S(Margin) + FCell;
+end;
+
+function TSdDiagramView.MatrixHeadRight: Integer;
+begin
+  Result := S(Margin) + FHeadW;
+end;
+
+{ dlMatrix: the box whose row lies at Y, whose column at X (diagram coordinates); nil none }
+function TSdDiagramView.MatrixRowAt(Y: Integer): TObject;
+var
+  I: Integer;
+begin
+  Result := nil;
+  for I := 0 to FOrder.Count - 1 do
+    with TDiagramBox(FOrder[I]) do
+      if (Y >= R.Top) and (Y < R.Bottom) then
+      begin
+        Result := FOrder[I];
+        Exit;
+      end;
+end;
+
+function TSdDiagramView.MatrixColAt(X: Integer): TObject;
+var
+  I: Integer;
+begin
+  Result := nil;
+  for I := 0 to FOrder.Count - 1 do
+    with TDiagramBox(FOrder[I]) do
+      if (X >= ColX) and (X < ColX + FCell) then
+      begin
+        Result := FOrder[I];
+        Exit;
+      end;
+end;
+
+{ the member of Row that names Col's unit (the bundle: one of its units); -1 none }
+function TSdDiagramView.UseMember(Row, Col: TObject): Integer;
+var
+  B, C: TDiagramBox;
+  I, J: Integer;
+begin
+  Result := -1;
+  B := TDiagramBox(Row);
+  C := TDiagramBox(Col);
+  if (B = nil) or (C = nil) then Exit;
+  for I := 0 to B.Members.Count - 1 do
+    if C.Bundle then
+    begin
+      for J := 0 to C.Members.Count - 1 do
+        if SameText(TDiagramMember(B.Members[I]).Plain, TDiagramMember(C.Members[J]).Plain) then
+        begin
+          Result := I;
+          Exit;
+        end;
+    end
+    else if SameText(TDiagramMember(B.Members[I]).Plain, C.Name) then
+    begin
+      Result := I;
+      Exit;
+    end;
+end;
+
+{ what lies at the client point X, Y: a box, its member, its open/close box; dlMatrix - a row's head (Box), a
+  column's number (Box: its unit), a cell (Box its row, Col its column) }
+procedure TSdDiagramView.HitTest(X, Y: Integer; out Box: TObject; out Member: Integer; out OnButton: Boolean;
+  out Col: TObject);
 var
   I, J: Integer;
   B: TDiagramBox;
@@ -1363,9 +2807,25 @@ var
   R: TRect;
 begin
   Box := nil;
+  Col := nil;
   Member := -1;
   OnButton := False;
   P := Point(X + FOrigin.X, Y + FOrigin.Y);
+  if FLayout = dlMatrix then
+  begin
+    if Y < MatrixHeadBottom then
+    begin
+      if X >= MatrixHeadRight then Box := MatrixColAt(P.X);
+    end
+    else if X < MatrixHeadRight then
+      Box := MatrixRowAt(P.Y)
+    else
+    begin
+      Box := MatrixRowAt(P.Y);
+      if Box <> nil then Col := MatrixColAt(P.X);
+    end;
+    Exit;
+  end;
   for I := 0 to FOrder.Count - 1 do
   begin
     B := TDiagramBox(FOrder[I]);
@@ -1386,24 +2846,41 @@ begin
   end;
 end;
 
-procedure TSdDiagramView.Select(Box: TObject; Member: Integer);
+procedure TSdDiagramView.Select(Box: TObject; Member: Integer; Col: TObject);
 begin
-  if (Box = FSel) and (Member = FSelMember) then Exit;
+  if Box = nil then Col := nil;
+  if (Box = FSel) and (Member = FSelMember) and (Col = FSelCol) then Exit;
   FSel := Box;
   FSelMember := Member;
+  FSelCol := Col;
   Invalidate;
 end;
 
-{ the selected box, or the row of the selected member, scrolled into view }
+{ the selected box, or the row of the selected member, scrolled into view; dlMatrix - its row (and the cell
+  chosen) beside the heads }
 procedure TSdDiagramView.MakeVisible;
 var
   B: TDiagramBox;
   R: TRect;
-  X, Y: Integer;
+  X, Y, Left, Top: Integer;
 begin
   if FSel = nil then Exit;
   B := TDiagramBox(FSel);
   R := B.R;
+  Left := 0;
+  Top := FTopSpace;
+  if FLayout = dlMatrix then
+  begin
+    Left := MatrixHeadRight;
+    Top := MatrixHeadBottom;
+    if FSelCol <> nil then
+    begin
+      R.Left := TDiagramBox(FSelCol).ColX;
+      R.Right := R.Left + FCell;
+    end
+    else
+      R.Right := R.Left;          // the row alone: no sideways scroll
+  end;
   if FSelMember >= 0 then
   begin
     R.Top := B.R.Top + TDiagramMember(B.Members[FSelMember]).Top;
@@ -1411,27 +2888,49 @@ begin
   end;
   X := FOrigin.X;
   Y := FOrigin.Y;
-  if R.Right - X > ClientWidth then X := R.Right - ClientWidth + S(Margin);
-  if R.Left - X < 0 then X := R.Left - S(Margin);
+  if (FLayout <> dlMatrix) or (FSelCol <> nil) then
+  begin
+    if R.Right - X > ClientWidth then X := R.Right - ClientWidth + S(Margin);
+    if R.Left - X < Left then X := R.Left - Left - S(Margin);
+  end;
   if R.Bottom - Y > ClientHeight then Y := R.Bottom - ClientHeight + S(Margin);
-  if R.Top - Y < FTopSpace then Y := R.Top - FTopSpace - S(Margin);
+  if R.Top - Y < Top then Y := R.Top - Top - S(Margin);
+  if FLayout = dlMatrix then
+  begin
+    { the heads stay where they are: only the cells scroll under them }
+    if (FSelCol <> nil) and (R.Left - X < Left) then X := R.Left - Left;
+    if R.Top - Y < Top then Y := R.Top - Top;
+  end;
   ScrollTo(X, Y);
 end;
 
+{ the chosen box's or member's declaration; a matrix's cell - the place of its row's clause that names its
+  column's unit; nothing for a member without a place (Line 0) }
 procedure TSdDiagramView.GotoSelected;
 var
   B: TDiagramBox;
+  M: Integer;
 begin
   if (FSel = nil) or not Assigned(FOnGoto) then Exit;
   B := TDiagramBox(FSel);
   if B.Foreign then Exit;                       // outside: nowhere to go
-  if FSelMember >= 0 then
-    with TDiagramMember(B.Members[FSelMember]) do FOnGoto(Self, FileName, Line, Col)
-  else
+  M := FSelMember;
+  if FSelCol <> nil then
+  begin
+    M := UseMember(FSel, FSelCol);
+    if M < 0 then Exit;
+  end;
+  if M >= 0 then
+  begin
+    with TDiagramMember(B.Members[M]) do
+      if Line > 0 then FOnGoto(Self, FileName, Line, Col);
+  end
+  else if B.Line > 0 then
     FOnGoto(Self, B.FileName, B.Line, B.Col);
 end;
 
-{ Up / Down: the boxes in their order, an open box's members after it }
+{ Up / Down: the boxes in their order, an open box's members after it (dlMatrix: the rows, the cell's
+  column kept) }
 procedure TSdDiagramView.MoveSelection(Delta: Integer);
 var
   Box, Member: Integer;
@@ -1460,44 +2959,107 @@ begin
     if TDiagramBox(FOrder[Box]).Shown then Member := TDiagramBox(FOrder[Box]).Members.Count - 1
     else Member := -1;
   end;
-  Select(FOrder[Box], Member);
+  Select(FOrder[Box], Member, FSelCol);
   MakeVisible;
 end;
 
-{ a click chooses a box or a member; on the box in a head it opens or closes that box }
+{ dlMatrix: Left / Right - the cell of the next column of the row chosen (from the row's own column) }
+procedure TSdDiagramView.MoveColumn(Delta: Integer);
+var
+  C: Integer;
+begin
+  if (FSel = nil) or (FOrder.Count = 0) then Exit;
+  if FSelCol <> nil then C := FOrder.IndexOf(FSelCol) else C := FOrder.IndexOf(FSel);
+  C := Max(0, Min(FOrder.Count - 1, C + Delta));
+  Select(FSel, -1, FOrder[C]);
+  MakeVisible;
+end;
+
+{ a click chooses a box, a member or a matrix's cell; on the box in a head it opens or closes that box; on
+  the small picture it scrolls the window there and drags it }
 procedure TSdDiagramView.MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
 var
-  Box: TObject;
+  Box, Col: TObject;
   Member: Integer;
   OnButton: Boolean;
 begin
   if CanFocus then SetFocus;
-  HitTest(X, Y, Box, Member, OnButton);
+  if (Button = mbLeft) and PtInRect(FMiniR, Point(X, Y)) then
+  begin
+    FMiniDrag := True;
+    MouseCapture := True;
+    MiniScroll(X, Y);
+    inherited;
+    Exit;
+  end;
+  HitTest(X, Y, Box, Member, OnButton, Col);
   if (Box <> FSel) and (FSel <> nil) then FPrevSel := FSel;
-  Select(Box, Member);
+  Select(Box, Member, Col);
   if OnButton and (Button = mbLeft) then SetOpen(Box, not TDiagramBox(Box).Open);
   inherited;
+end;
+
+procedure TSdDiagramView.MouseMove(Shift: TShiftState; X, Y: Integer);
+begin
+  if FMiniDrag then MiniScroll(X, Y);
+  inherited;
+end;
+
+procedure TSdDiagramView.MouseUp(Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
+begin
+  if FMiniDrag and (Button = mbLeft) then MiniCancel(Self);
+  inherited;
+end;
+
+{ the drag on the small picture ends (UIOnPressCancel: the mouse taken away, Esc) }
+procedure TSdDiagramView.MiniCancel(Sender: TObject);
+begin
+  if not FMiniDrag then Exit;
+  FMiniDrag := False;
+  MouseCapture := False;
+end;
+
+{ the window's middle to the diagram's point under the client point X, Y of the small picture }
+procedure TSdDiagramView.MiniScroll(X, Y: Integer);
+begin
+  if (FMiniScale <= 0) or IsRectEmpty(FMiniR) then Exit;
+  ScrollTo(Round((X - FMiniR.Left) / FMiniScale) - ClientWidth div 2,
+    Round((Y - FMiniR.Top) / FMiniScale) - ClientHeight div 2);
+end;
+
+procedure TSdDiagramView.SetMinimap(Value: Boolean);
+begin
+  if Value = FMinimap then Exit;
+  FMinimap := Value;
+  UpdateScrollBars;
+  Invalidate;
 end;
 
 { a double click comes without a position through DblClick: taken from the message. The second
   click on a box's open/close box is a click (inherited: MouseDown), not a way to the code }
 procedure TSdDiagramView.WMLButtonDblClk(var Message: TWMLButtonDblClk);
 var
-  Box: TObject;
+  Box, Col: TObject;
   Member: Integer;
   OnButton: Boolean;
 begin
-  HitTest(Message.XPos, Message.YPos, Box, Member, OnButton);
+  if PtInRect(FMiniR, Point(Message.XPos, Message.YPos)) then
+  begin
+    inherited;
+    Exit;
+  end;
+  HitTest(Message.XPos, Message.YPos, Box, Member, OnButton, Col);
   inherited;
   if (Box <> nil) and not OnButton then
   begin
-    Select(Box, Member);
+    Select(Box, Member, Col);
     GotoSelected;
   end;
 end;
 
 { Up / Down choose, Enter goes to the declaration, Right / + open the chosen box, Left / - close
-  it (without a choice they scroll sideways), the page keys and Home / End scroll }
+  it (without a choice they scroll sideways; dlMatrix - they choose the next cell of the row), the page keys
+  and Home / End scroll }
 procedure TSdDiagramView.KeyDown(var Key: Word; Shift: TShiftState);
 begin
   case Key of
@@ -1505,9 +3067,11 @@ begin
     VK_DOWN: MoveSelection(1);
     VK_RETURN: GotoSelected;
     VK_RIGHT, VK_ADD:
-      if FSel <> nil then SetOpen(FSel, True) else if Key = VK_RIGHT then ScrollBy(FRowH, 0);
+      if (FLayout = dlMatrix) and (FSel <> nil) then MoveColumn(1)
+      else if FSel <> nil then SetOpen(FSel, True) else if Key = VK_RIGHT then ScrollBy(FRowH, 0);
     VK_LEFT, VK_SUBTRACT:
-      if FSel <> nil then
+      if (FLayout = dlMatrix) and (FSel <> nil) then MoveColumn(-1)
+      else if FSel <> nil then
       begin
         FSelMember := -1;
         SetOpen(FSel, False);
@@ -1672,47 +3236,57 @@ end;
 { the lines from the boxes to their bases with their arrow heads - a hollow triangle (one for every
   line at a base), or an open arrow head -, in three passes: the plain lines (Pass 0), the marked ones
   in red (1), the chosen box's in the selection's colour (2) - with straight lines (many of them) the
-  others fade to FadePercent of their colour while a box is chosen. With lanes a line runs up and along
-  (TRoute) to the base's arrow head under its middle; without, straight between the sides of the two
-  boxes that face each other - the box's top to the base's bottom, the other way round for a base
-  below it (a circular reference's; right of the middles), side to side in a row -, its arrow head
-  along it. A line whose bounds miss View (the part of the diagram in the window) is not drawn }
+  others fade to FadePercent of their colour while a box is chosen. A quiet line, one other lines imply
+  (FHideIndirect) and one between two groups' frames are drawn only in the chosen box's pass. With lanes a
+  line runs up and along (TRoute) to the base's arrow head under its middle; with corners (TRoute.Pts, the
+  bands) through them; else straight between the sides of the two boxes that face each other
+  (FacingEnds), its arrow head along it. A line whose bounds miss View (the part of the diagram in the
+  window) is not drawn }
 procedure TSdDiagramView.PaintLinks(DC: HDC; Pass: Integer; const View: TRect);
 const
   DashStyle: array[0..1] of DWORD = (DashOn, DashOff);
 var
-  I, K, CX, PX, Tip, SX, SY, TX, TY: Integer;
+  I, K, N, CX, PX, Tip: Integer;
   B, Base: TDiagramBox;
   Line: TColor;
   Pen, DashPen, OldPen: HPEN;
   Brush, OldBrush: HBRUSH;
   LB: TLogBrush;
   Pts: array[0..2] of TPoint;
-  DX, DY, Len: Double;
+  SP, TP: TPoint;
 
   function PassOf(Box: TDiagramBox; K: Integer): Integer;
   begin
     if (FSel <> nil) and ((Box = FSel) or (Box.BaseBoxes[K] = FSel)) then Result := 2
+    else if not LinkAlways(Box, K) then Result := -1
     else if Box.LinkMarked[K] then Result := 1
     else Result := 0;
   end;
 
   { the line can reach View: every route lies within the two boxes' extent, its lane and its arrow
-    head }
+    head - or its corners' }
   function InView(Box, ABase: TDiagramBox; K: Integer): Boolean;
   var
     R: TRect;
   begin
-    R.Left := Min(Box.R.Left, ABase.R.Left);
-    R.Right := Max(Box.R.Right, ABase.R.Right);
-    R.Top := Min(Box.R.Top, ABase.R.Top);
-    R.Bottom := Max(Box.R.Bottom, ABase.R.Bottom) + S(ArrowLen);
-    if FLanes and Box.Routes[K].Long then
+    if Length(Box.Routes[K].Pts) > 1 then
     begin
-      R.Left := Min(R.Left, Box.Routes[K].Lane);
-      R.Bottom := Max(R.Bottom, Box.Routes[K].Below);
+      R := PathBounds(Box.Routes[K].Pts);
+      InflateRect(R, S(ArrowHalf) + 1, S(ArrowHalf) + 1);
+    end
+    else
+    begin
+      R.Left := Min(Box.R.Left, ABase.R.Left);
+      R.Right := Max(Box.R.Right, ABase.R.Right);
+      R.Top := Min(Box.R.Top, ABase.R.Top);
+      R.Bottom := Max(Box.R.Bottom, ABase.R.Bottom) + S(ArrowLen);
+      if FLanes and Box.Routes[K].Long then
+      begin
+        R.Left := Min(R.Left, Box.Routes[K].Lane);
+        R.Bottom := Max(R.Bottom, Box.Routes[K].Below);
+      end;
+      InflateRect(R, S(ArrowHalf) + 1, S(BusTop + BusCount * BusStep));
     end;
-    InflateRect(R, S(ArrowHalf) + 1, S(BusTop + BusCount * BusStep));
     Result := (R.Left < View.Right) and (R.Right > View.Left) and (R.Top < View.Bottom) and (R.Bottom > View.Top);
   end;
 
@@ -1744,7 +3318,17 @@ begin
         if not InView(B, Base, K) then Continue;
         PX := Base.Center;
         Tip := Base.R.Bottom;
-        if FLanes then
+        if Length(B.Routes[K].Pts) > 1 then
+        begin
+          { through its corners, the arrow head along the last stretch }
+          if B.Dashed[K] then SelectObject(DC, DashPen);
+          PathLine(DC, B.Routes[K].Pts, Line, B.Dashed[K]);
+          SelectObject(DC, Pen);
+          N := High(B.Routes[K].Pts);
+          if not ArrowAlong(B.Routes[K].Pts[N - 1], B.Routes[K].Pts[N], S(ArrowLen), S(ArrowHalf), Pts) then
+            Continue;
+        end
+        else if FLanes then
         begin
           with B.Routes[K] do
           begin
@@ -1763,58 +3347,19 @@ begin
             end;
           end;
           Pts[0] := Point(PX - S(ArrowHalf), Tip + S(ArrowLen));
+          Pts[1] := Point(PX, Tip);
           Pts[2] := Point(PX + S(ArrowHalf), Tip + S(ArrowLen));
         end
         else
         begin
           { from the box's side that faces the base to the base's side that faces the box }
-          SX := CX;
-          TX := PX;
-          if Base.R.Bottom <= B.R.Top then
-          begin
-            SY := B.R.Top - 1;
-            TY := Base.R.Bottom;
-          end
-          else if Base.R.Top >= B.R.Bottom then
-          begin
-            { down, a quarter of the boxes right of their middles: apart from the lines up between them }
-            SX := CX + (B.R.Right - B.R.Left) div 4;
-            TX := PX + (Base.R.Right - Base.R.Left) div 4;
-            SY := B.R.Bottom;
-            TY := Base.R.Top - 1;
-          end
-          else
-          begin
-            SY := (B.R.Top + B.R.Bottom) div 2;
-            TY := (Base.R.Top + Base.R.Bottom) div 2;
-            if Base.R.Left >= B.R.Right then
-            begin
-              SX := B.R.Right;
-              TX := Base.R.Left - 1;
-            end
-            else
-            begin
-              SX := B.R.Left - 1;
-              TX := Base.R.Right;
-            end;
-          end;
+          FacingEnds(B.R, Base.R, SP, TP);
           if B.Dashed[K] then SelectObject(DC, DashPen) else SelectObject(DC, Pen);
-          MoveToEx(DC, SX, SY, nil);
-          LineTo(DC, TX, TY);
+          MoveToEx(DC, SP.X, SP.Y, nil);
+          LineTo(DC, TP.X, TP.Y);
           SelectObject(DC, Pen);
-          { the arrow head along the line: back from the tip towards the box, out to both sides }
-          DX := SX - TX;
-          DY := SY - TY;
-          Len := Sqrt(DX * DX + DY * DY);
-          if Len < 1 then Continue;
-          DX := DX / Len;
-          DY := DY / Len;
-          Pts[0] := Point(TX + Round(DX * S(ArrowLen) - DY * S(ArrowHalf)), TY + Round(DY * S(ArrowLen) + DX * S(ArrowHalf)));
-          Pts[2] := Point(TX + Round(DX * S(ArrowLen) + DY * S(ArrowHalf)), TY + Round(DY * S(ArrowLen) - DX * S(ArrowHalf)));
-          PX := TX;
-          Tip := TY;
+          if not ArrowAlong(SP, TP, S(ArrowLen), S(ArrowHalf), Pts) then Continue;
         end;
-        Pts[1] := Point(PX, Tip);
         if FArrow = daTriangle then Polygon(DC, Pts, 3) else Polyline(DC, Pts, 3);
       end;
     end;
@@ -1826,6 +3371,343 @@ begin
     DeleteObject(Pen);
   end;
 end;
+
+{ the groups: dlLayers - each a frame on a light ground under the lines and boxes, then (Heads) its caption -
+  a folder's icon, its name, its count - in a head on top, over the lines; dlBands - each band's caption in
+  grey, left of the trunk (Heads) }
+procedure TSdDiagramView.PaintGroups(DC: HDC; const View: TRect; Heads: Boolean);
+var
+  I: Integer;
+  G: TDiagramGroup;
+  R, T: TRect;
+begin
+  for I := 0 to FGroups.Count - 1 do
+  begin
+    G := TDiagramGroup(FGroups[I]);
+    if not IntersectRect(R, G.R, View) then Continue;
+    R := G.R;
+    if FLayout = dlBands then
+    begin
+      if not Heads then Continue;
+      SelectObject(DC, FBoldFont.Handle);
+      UIText(DC, GroupTitle(G), R, DT_SINGLELINE or DT_VCENTER or DT_NOPREFIX or DT_END_ELLIPSIS, clGrayText);
+      SelectObject(DC, FFont.Handle);
+      Continue;
+    end;
+    if not Heads then
+    begin
+      UIFill(DC, R, UIBlend(clBtnFace, clWindow, 35));
+      UIFrame(DC, R, clBtnShadow);
+      Continue;
+    end;
+    T := Rect(R.Left + 1, R.Top + 1, R.Right - 1, R.Top + FHeadH);
+    UIFill(DC, T, UIBlend(clBtnFace, clWindow, 80));
+    UIHLine(DC, R.Left + 1, R.Right - 1, T.Bottom, UIBlend(clBtnShadow, clWindow, 50));
+    Inc(T.Left, S(Pad));
+    Dec(T.Right, S(Pad));
+    PaintIcon(DC, iiFolder, T.Left, T.Top + (FHeadH - FIcon) div 2);
+    Inc(T.Left, FIcon + S(IconGap));
+    SelectObject(DC, FBoldFont.Handle);
+    UIText(DC, GroupTitle(G), T,
+      DT_SINGLELINE or DT_VCENTER or DT_NOPREFIX or DT_END_ELLIPSIS, clGrayText);
+    SelectObject(DC, FFont.Handle);
+  end;
+end;
+
+{ dlLayers with groups: a line from frame to frame for the boxes' lines between two groups - wider for more
+  of them, their count in its middle, dashed when all are, red when one is marked, faded while a box is
+  chosen; those other group lines imply (FHideIndirect) left out }
+procedure TSdDiagramView.PaintGroupLinks(DC: HDC; const View: TRect);
+const
+  DashStyle: array[0..1] of DWORD = (DashOn, DashOff);
+var
+  I, W: Integer;
+  L: TDiagramGroupLink;
+  Line: TColor;
+  Pen, OldPen: HPEN;
+  LB: TLogBrush;
+  SP, TP: TPoint;
+  Pts: array[0..2] of TPoint;
+  R, Bounds: TRect;
+  Text: string;
+begin
+  if (FLayout <> dlLayers) or (FGroupLinks.Count = 0) then Exit;
+  for I := 0 to FGroupLinks.Count - 1 do
+  begin
+    L := TDiagramGroupLink(FGroupLinks[I]);
+    if L.Hidden then Continue;
+    SP := L.SP;
+    TP := L.TP;
+    Bounds := Rect(Min(SP.X, TP.X), Min(SP.Y, TP.Y), Max(SP.X, TP.X) + 1, Max(SP.Y, TP.Y) + 1);
+    InflateRect(Bounds, S(ArrowLen) + 4, S(ArrowLen) + FRowH);
+    if not IntersectRect(R, Bounds, View) then Continue;
+    if L.Marked then Line := UIErrorRed else Line := clGrayText;
+    if FSel <> nil then Line := UIBlend(Line, clWindow, FadePercent);
+    W := 1 + Min(2, L.Count div 5);
+    LB.lbStyle := BS_SOLID;
+    LB.lbColor := ColorToRGB(Line);
+    LB.lbHatch := 0;
+    if L.Dashed then
+      Pen := ExtCreatePen(PS_GEOMETRIC or PS_USERSTYLE or PS_ENDCAP_FLAT, W, LB, 2, @DashStyle)
+    else
+      Pen := ExtCreatePen(PS_GEOMETRIC or PS_SOLID or PS_ENDCAP_FLAT, W, LB, 0, nil);
+    OldPen := SelectObject(DC, Pen);
+    try
+      MoveToEx(DC, SP.X, SP.Y, nil);
+      LineTo(DC, TP.X, TP.Y);
+      if ArrowAlong(SP, TP, S(ArrowLen) + W, S(ArrowHalf) + W, Pts) then
+      begin
+        SelectObject(DC, OldPen);
+        DeleteObject(Pen);
+        Pen := ExtCreatePen(PS_GEOMETRIC or PS_SOLID or PS_ENDCAP_FLAT or PS_JOIN_MITER, W, LB, 0, nil);
+        SelectObject(DC, Pen);
+        Polyline(DC, Pts, 3);
+      end;
+    finally
+      SelectObject(DC, OldPen);
+      DeleteObject(Pen);
+    end;
+    { the count in a small box in the middle }
+    Text := IntToStr(L.Count);
+    W := UITextWidth(DC, Text) + 2 * S(3);
+    R := Rect((SP.X + TP.X) div 2 - W div 2, (SP.Y + TP.Y) div 2 - FRowH div 2, 0, 0);
+    R.Right := R.Left + W;
+    R.Bottom := R.Top + FRowH;
+    UIFill(DC, R, clWindow);
+    UIFrame(DC, R, Line);
+    UIText(DC, Text, R, DT_SINGLELINE or DT_CENTER or DT_VCENTER or DT_NOPREFIX, Line);
+  end;
+end;
+
+{ dlMatrix, in client coordinates: the cells - the chosen row and column tinted, the diagonal grey, a cell
+  where the row's box links to the column's (an interface's use in the selection's colour, an
+  implementation's lighter, a circular reference's red), each group's square framed on the diagonal -,
+  then the rows' heads at the left and the columns' numbers at the top over them, both staying as the cells
+  scroll }
+procedure TSdDiagramView.PaintMatrix(DC: HDC; CW, CH: Integer);
+var
+  I, K, X, Y, HB, HR, Bottom, Right: Integer;
+  B, Base, Col, First, Last: TDiagramBox;
+  G: TDiagramGroup;
+  Grid, Back, Fore, C: TColor;
+  R: TRect;
+  Focus: Boolean;
+
+  function RowY(Box: TDiagramBox): Integer;
+  begin
+    Result := Box.R.Top - FOrigin.Y;
+  end;
+
+  function ColX(Box: TDiagramBox): Integer;
+  begin
+    Result := Box.ColX - FOrigin.X;
+  end;
+
+begin
+  HB := MatrixHeadBottom;
+  HR := MatrixHeadRight;
+  Focus := Focused;
+  Right := Min(CW, FSize.X - S(Margin) - FOrigin.X);
+  Bottom := Min(CH, FSize.Y - S(Margin) - FOrigin.Y);
+  Grid := UIBlend(clBtnShadow, clWindow, 25);
+  Col := TDiagramBox(FSelCol);
+  if Col = nil then Col := TDiagramBox(FSel);
+  { the chosen row and column }
+  if FSel <> nil then
+    UIFill(DC, Rect(HR, RowY(TDiagramBox(FSel)), Right, RowY(TDiagramBox(FSel)) + FCell), UISelectionTint(clWindow));
+  if Col <> nil then UIFill(DC, Rect(ColX(Col), HB, ColX(Col) + FCell, Bottom), UISelectionTint(clWindow));
+  { the groups' caption lines across the cells }
+  for I := 0 to FGroups.Count - 1 do
+  begin
+    G := TDiagramGroup(FGroups[I]);
+    if G.Boxes.Count = 0 then Continue;
+    Y := G.R.Top - FOrigin.Y;
+    if (Y + FRowH > HB) and (Y < CH) then UIFill(DC, Rect(HR, Y, Right, Y + FRowH), UIBlend(clBtnFace, clWindow, 60));
+  end;
+  { the grid }
+  for I := 0 to FOrder.Count - 1 do
+  begin
+    B := TDiagramBox(FOrder[I]);
+    X := ColX(B);
+    if (X + FCell > HR) and (X < CW) then UIVLine(DC, X + FCell - 1, HB, Bottom, Grid);
+    Y := RowY(B);
+    if (Y + FCell > HB) and (Y < CH) then UIHLine(DC, HR, Right, Y + FCell - 1, Grid);
+  end;
+  { the cells }
+  for I := 0 to FOrder.Count - 1 do
+  begin
+    B := TDiagramBox(FOrder[I]);
+    Y := RowY(B);
+    if (Y + FCell <= HB) or (Y >= CH) then Continue;
+    X := ColX(B);
+    if (X + FCell > HR) and (X < CW) then UIFill(DC, Rect(X, Y, X + FCell - 1, Y + FCell - 1), clBtnFace);
+    for K := 0 to B.BaseBoxes.Count - 1 do
+    begin
+      Base := TDiagramBox(B.BaseBoxes[K]);
+      X := ColX(Base);
+      if (X + FCell <= HR) or (X >= CW) then Continue;
+      if B.LinkMarked[K] then C := UIErrorRed
+      else if B.Dashed[K] then C := UIBlend(clHighlight, clWindow, 45)
+      else C := clHighlight;
+      UIFill(DC, Rect(X + S(3), Y + S(3), X + FCell - 1 - S(3), Y + FCell - 1 - S(3)), C);
+    end;
+  end;
+  { each group's square on the diagonal }
+  for I := 0 to FGroups.Count - 1 do
+  begin
+    G := TDiagramGroup(FGroups[I]);
+    First := nil;
+    Last := nil;
+    for K := 0 to FOrder.Count - 1 do
+      if TDiagramBox(FOrder[K]).Group = G then
+      begin
+        if First = nil then First := FOrder[K];
+        Last := FOrder[K];
+      end;
+    if First <> nil then
+      UIFrame(DC, Rect(ColX(First) - 1, RowY(First) - 1, ColX(Last) + FCell, RowY(Last) + FCell), clBtnShadow);
+  end;
+  { the chosen cell }
+  if (FSel <> nil) and (FSelCol <> nil) then
+    UIFrame(DC, Rect(ColX(TDiagramBox(FSelCol)) - 1, RowY(TDiagramBox(FSel)) - 1, ColX(TDiagramBox(FSelCol)) + FCell,
+      RowY(TDiagramBox(FSel)) + FCell), clHighlight);
+  { the rows' heads }
+  UIFill(DC, Rect(0, HB, HR, CH), clWindow);
+  for I := 0 to FOrder.Count - 1 do
+  begin
+    B := TDiagramBox(FOrder[I]);
+    Y := RowY(B);
+    if (Y + FCell <= HB) or (Y >= CH) then Continue;
+    R := Rect(S(Margin), Y, HR, Y + FCell - 1);
+    Back := clBtnFace;
+    if B.Marked then Fore := UIErrorRed else Fore := clBtnText;
+    if B = FSel then UITitleColors(Back, Fore, Focus);
+    UIFill(DC, R, Back);
+    R.Left := R.Left + S(Pad);
+    R.Right := R.Left + FNumW;
+    UIText(DC, IntToStr(B.Num), R, DT_SINGLELINE or DT_VCENTER or DT_RIGHT or DT_NOPREFIX, Fore);
+    R.Left := R.Right + S(IconGap);
+    PaintIcon(DC, B.Icon, R.Left, Y + (FCell - FIcon) div 2);
+    R.Left := R.Left + FIcon + S(IconGap);
+    R.Right := HR - S(Pad);
+    if B = FHub then SelectObject(DC, FBoldFont.Handle);
+    UIText(DC, B.Name, R, DT_SINGLELINE or DT_VCENTER or DT_NOPREFIX or DT_END_ELLIPSIS, Fore);
+    SelectObject(DC, FFont.Handle);
+  end;
+  for I := 0 to FGroups.Count - 1 do
+  begin
+    G := TDiagramGroup(FGroups[I]);
+    Y := G.R.Top - FOrigin.Y;
+    if (G.Boxes.Count = 0) or (Y + FRowH <= HB) or (Y >= CH) then Continue;
+    R := Rect(S(Margin), Y, CW, Y + FRowH);
+    SelectObject(DC, FBoldFont.Handle);
+    UIText(DC, GroupTitle(G), R,
+      DT_SINGLELINE or DT_VCENTER or DT_NOPREFIX or DT_END_ELLIPSIS, clGrayText);
+    SelectObject(DC, FFont.Handle);
+  end;
+  UIVLine(DC, HR - 1, HB, Bottom, clBtnShadow);
+  { the columns' numbers }
+  UIFill(DC, Rect(0, FTopSpace, CW, HB), clWindow);
+  for I := 0 to FOrder.Count - 1 do
+  begin
+    B := TDiagramBox(FOrder[I]);
+    X := ColX(B);
+    if (X + FCell <= HR) or (X >= CW) then Continue;
+    R := Rect(X, HB - FCell, X + FCell - 1, HB - 1);
+    Back := clBtnFace;
+    Fore := clBtnText;
+    if B = Col then UITitleColors(Back, Fore, Focus);
+    UIFill(DC, R, Back);
+    UIText(DC, IntToStr(B.Num), R, DT_SINGLELINE or DT_VCENTER or DT_CENTER or DT_NOPREFIX, Fore);
+  end;
+  UIHLine(DC, HR, Right, HB - 1, clBtnShadow);
+end;
+
+{ where the small picture of the whole diagram goes in a client of CW x CH - at its bottom right, while the
+  diagram is larger than the window (else an empty rectangle) -, and its size to the diagram's }
+function TSdDiagramView.MiniRect(CW, CH: Integer; out Scale: Double): TRect;
+var
+  H, MaxW, MaxH: Integer;
+begin
+  Result := Rect(0, 0, 0, 0);
+  Scale := 0;
+  if not FMinimap or (FOrder.Count = 0) or (FSize.X <= 0) or (FSize.Y <= 0) or
+    ((FSize.X <= CW) and (FSize.Y <= CH)) then Exit;
+  H := Abs(Font.Height);
+  if H = 0 then H := 12;
+  MaxW := Min(MiniWidth * H, CW div 3);
+  MaxH := Min(MiniHeight * H, (CH - FTopSpace) div 3);
+  if (MaxW < 24) or (MaxH < 24) then Exit;
+  Scale := Min(MaxW / FSize.X, MaxH / FSize.Y);
+  Result.Right := CW - MiniMargin;
+  Result.Bottom := CH - MiniMargin;
+  Result.Left := Result.Right - Max(8, Round(FSize.X * Scale));
+  Result.Top := Result.Bottom - Max(8, Round(FSize.Y * Scale));
+end;
+
+{ the small picture (MiniRect): the diagram's boxes (a matrix: its cells), the part in the window framed;
+  FMiniR and FMiniScale for the mouse }
+procedure TSdDiagramView.PaintMinimap(DC: HDC; CW, CH: Integer);
+var
+  I, K, D: Integer;
+  Scale: Double;
+  R, V: TRect;
+  B, Base: TDiagramBox;
+  C: TColor;
+
+  function MR(const A: TRect): TRect;
+  begin
+    Result := Rect(R.Left + Round(A.Left * Scale), R.Top + Round(A.Top * Scale),
+      R.Left + Max(Round(A.Left * Scale) + 1, Round(A.Right * Scale)),
+      R.Top + Max(Round(A.Top * Scale) + 1, Round(A.Bottom * Scale)));
+  end;
+
+begin
+  R := MiniRect(CW, CH, Scale);
+  FMiniR := R;
+  if IsRectEmpty(R) then Exit;
+  FMiniScale := Scale;
+  UIFill(DC, R, clWindow);
+  if FLayout = dlMatrix then
+  begin
+    D := Max(1, Round(FCell * Scale));
+    for I := 0 to FOrder.Count - 1 do
+    begin
+      B := TDiagramBox(FOrder[I]);
+      for K := 0 to B.BaseBoxes.Count - 1 do
+      begin
+        Base := TDiagramBox(B.BaseBoxes[K]);
+        if B.LinkMarked[K] then C := UIErrorRed else C := clHighlight;
+        V.Left := R.Left + Round(Base.ColX * Scale);
+        V.Top := R.Top + Round(B.R.Top * Scale);
+        UIFill(DC, Rect(V.Left, V.Top, V.Left + D, V.Top + D), C);
+      end;
+    end;
+  end
+  else
+  begin
+    if FLayout = dlLayers then
+      for I := 0 to FGroups.Count - 1 do
+        UIFrame(DC, MR(TDiagramGroup(FGroups[I]).R), UIBlend(clBtnShadow, clWindow, 50));
+    for I := 0 to FOrder.Count - 1 do
+    begin
+      B := TDiagramBox(FOrder[I]);
+      if B = FSel then C := clHighlight
+      else if B.Marked then C := UIErrorRed
+      else C := UIBlend(clBtnShadow, clWindow, 70);
+      UIFill(DC, MR(B.R), C);
+    end;
+  end;
+  { the part in the window }
+  V := MR(Rect(FOrigin.X, FOrigin.Y, FOrigin.X + CW, FOrigin.Y + CH));
+  IntersectRect(V, V, R);
+  UIFrame(DC, V, clHighlight);
+  InflateRect(V, -1, -1);
+  if not IsRectEmpty(V) then UIFrame(DC, V, clHighlight);
+  InflateRect(R, 1, 1);
+  UIFrame(DC, R, clBtnShadow);
+end;
+
 { the whole client drawn on a kept bitmap (UIBufferDC), then the client copied to the screen in one
   piece - the client exactly: TSdControl's buffered painting copies the canvas's clip box, which a
   DC given with WM_PRINTCLIENT need not keep inside the client (the border, the scroll bars) }
@@ -1854,25 +3736,32 @@ begin
         UIText(DC, FEmptyText, R, DT_CENTER or DT_WORDBREAK or DT_NOPREFIX, clGrayText);
       end;
     end
+    else if FLayout = dlMatrix then
+      PaintMatrix(DC, CW, CH)
     else
     begin
       SetWindowOrgEx(DC, FOrigin.X, FOrigin.Y, nil);
       View := Rect(FOrigin.X, FOrigin.Y, FOrigin.X + CW, FOrigin.Y + CH);
-      { the lines first - they run behind the boxes they pass -, the marked ones over the others, the
-        chosen box's over all }
+      { the groups' frames and captions under all; the lines - they run behind the boxes they pass -, the
+        marked ones over the others, the chosen box's over all }
+      PaintGroups(DC, View, False);
+      PaintGroupLinks(DC, View);
       PaintLinks(DC, 0, View);
       PaintLinks(DC, 1, View);
       PaintLinks(DC, 2, View);
+      PaintGroups(DC, View, True);
       for I := 0 to FOrder.Count - 1 do
         if IntersectRect(R, TDiagramBox(FOrder[I]).R, View) then PaintBox(DC, FOrder[I]);
       SetWindowOrgEx(DC, 0, 0, nil);
     end;
+    PaintMinimap(DC, CW, CH);
     PaintControlsGround(DC);
   finally
     RestoreDC(DC, Saved);
   end;
   BitBlt(Canvas.Handle, 0, 0, CW, CH, DC, 0, 0, SRCCOPY);
 end;
+
 { --- test mode --- }
 
 function TSdDiagramView.StateText: string;

@@ -11,6 +11,30 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [2.2.5.0]
+
+> **An overview of the units' uses.** A unit's diagram shows its uses in labelled bands joined as a tree, a project's
+> groups its units by folder, and a new *Matrix* mode and a minimap show the whole of it at a glance.
+
+### Added
+
+- **IDE**
+  - Diagram tab
+    - *Matrix*: the units' uses as a dependency matrix, the units' names and the columns' numbers staying in view as
+      the cells scroll; a cell answers *Why Does A Use B?* and opens the place in the uses clause.
+    - *Group by Folder*: a project's units in a frame per folder, one line with its count between two frames.
+    - *Hide Indirect Lines*: a project's graph without the lines other lines already imply.
+    - *Minimap*: a small picture of a large diagram in its corner; a click or a drag on it scrolls there.
+
+### Changed
+
+- **IDE**
+  - Diagram tab
+    - A unit's uses are shown in labelled bands around it - Delphi's units, interface uses, implementation uses, used
+      by - their lines joined as a tree instead of meeting in one point.
+    - Delphi's units are one box that lists them.
+    - The lines of a project's graph end spread along the sides of the boxes.
+
 ## [2.2.4.4]
 
 > **Linked forms as in Delphi 7.** A form that uses another form's image lists opens with its tool bar's buttons at
@@ -2590,7 +2614,8 @@ The first release.
   - Updates in place, keeping the settings.
   - Installs Microsoft's WinHelp viewer for Delphi 7's help.
 
-[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v2.2.4.4...HEAD
+[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v2.2.5.0...HEAD
+[2.2.5.0]: https://github.com/iznoguuud/d7studio/compare/v2.2.4.4...v2.2.5.0
 [2.2.4.4]: https://github.com/iznoguuud/d7studio/compare/v2.2.4.3...v2.2.4.4
 [2.2.4.3]: https://github.com/iznoguuud/d7studio/compare/v2.2.4.2...v2.2.4.3
 [2.2.4.2]: https://github.com/iznoguuud/d7studio/compare/v2.2.4.1...v2.2.4.2

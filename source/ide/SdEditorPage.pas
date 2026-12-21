@@ -109,11 +109,11 @@ type
     procedure HistoryViewMade(View: TSdHistoryView); virtual;
     { a page's Diagram tab is made: its menu (the main form's) }
     procedure DiagramViewMade(View: TSdDiagramView); virtual;
-    { the Diagram tab's Units mode: the uses graph of the project FileName belongs to (its own when it is
-      a project's file), FileName's node in Focus; nil - none (the default). DiagramForeignUnits: Delphi's
-      units are shown, as boxes of their names (the default: they are) }
+    { the Diagram tab's Units and Matrix modes: the uses graph of the project FileName belongs to (its own when it is
+      a project's file), FileName's node in Focus; nil - none (the default). DiagramOptions: the options of their
+      pictures and of every diagram's small picture (the default: Delphi's units, folders, the small picture) }
     function UnitGraph(const FileName: string; out Focus: TUnitNode): TUnitGraph; virtual;
-    function DiagramForeignUnits: Boolean; virtual;
+    function DiagramOptions: TSdDiagramOptions; virtual;
     { what Page's bar holds changed (Editor Options | Navigation bar, another kind of file): the
       bar of the page shown is arranged again }
     procedure PageBarChanged(Page: TEditorPage); virtual;
@@ -441,8 +441,8 @@ type
     { a form's text as its file holds it: binary when the file is }
     function FormBytesOf(const Dfm: string): string;
     procedure DiagramGoto(Sender: TObject; const FileName: string; Line, Col: Integer);
-    function GetDiagramUnits: Boolean;
-    procedure SetDiagramUnits(Value: Boolean);
+    function GetDiagramMode: TSdDiagramMode;
+    procedure SetDiagramMode(Value: TSdDiagramMode);
     procedure PreviewLink(Sender: TObject; const Target: WideString);
     procedure ShowViewOf(Kind: TPageViewKind; Value, TakeFocus: Boolean);
     { the designer goes (Reload, DropDesigner), its zoom and scroll positions kept for the one made next
@@ -894,8 +894,9 @@ type
     property DesignView: Boolean read GetDesignView;
     property DiagramView: Boolean read GetDiagramView;
     property Diagram: TSdDiagramView read GetDiagram;    // nil until the tab was first shown
-    { the Diagram tab shows the units' uses (Units mode), not the unit's classes; a change shows it again }
-    property DiagramUnits: Boolean read GetDiagramUnits write SetDiagramUnits;
+    { the Diagram tab's picture: the unit's classes, the units' uses as lines (Units mode) or as a matrix (Matrix
+      mode); a change shows it again }
+    property DiagramMode: TSdDiagramMode read GetDiagramMode write SetDiagramMode;
     property HistoryView: Boolean read GetHistoryView;
     property History: TSdHistoryView read GetHistory;    // nil until the tab was first shown
     property PreviewView: Boolean read GetPreviewView;
@@ -1049,8 +1050,8 @@ type
   private
     FDiagram: TSdDiagramView;
     FWasShown: Boolean;          // shown before: its selection and place stay
-    FUnits: Boolean;             // Units mode: the units' uses, not the unit's classes
-    FShownUnits: Boolean;        // ... the mode it was shown in last
+    FMode: TSdDiagramMode;       // the picture: the unit's classes, the units' uses, as lines or as a matrix
+    FShownMode: TSdDiagramMode;  // ... the one it was shown in last
   public
     destructor Destroy; override;
     function Tab: string; override;
@@ -1281,9 +1282,9 @@ begin
   Result := nil;
 end;
 
-function TIDEServices.DiagramForeignUnits: Boolean;
+function TIDEServices.DiagramOptions: TSdDiagramOptions;
 begin
-  Result := True;
+  Result := DefaultDiagramOptions;
 end;
 procedure TIDEServices.PageBarChanged(Page: TEditorPage);
 begin
@@ -3749,15 +3750,15 @@ begin
   if FEditor.CanFocus then FEditor.SetFocus;
 end;
 
-function TEditorPage.GetDiagramUnits: Boolean;
+function TEditorPage.GetDiagramMode: TSdDiagramMode;
 begin
-  Result := TDiagramPageView(FViews[pvDiagram]).FUnits;
+  Result := TDiagramPageView(FViews[pvDiagram]).FMode;
 end;
 
-procedure TEditorPage.SetDiagramUnits(Value: Boolean);
+procedure TEditorPage.SetDiagramMode(Value: TSdDiagramMode);
 begin
-  if Value = DiagramUnits then Exit;
-  TDiagramPageView(FViews[pvDiagram]).FUnits := Value;
+  if Value = DiagramMode then Exit;
+  TDiagramPageView(FViews[pvDiagram]).FMode := Value;
   FViews[pvDiagram].Refresh;
 end;
 
@@ -6520,6 +6521,7 @@ var
   Graph: TUnitGraph;
   Focus: TUnitNode;
   Keep: Boolean;
+  Options: TSdDiagramOptions;
 begin
   if FDiagram = nil then
   begin
@@ -6530,13 +6532,16 @@ begin
     FDiagram.OnGoto := FPage.DiagramGoto;
     if IDE <> nil then IDE.DiagramViewMade(FDiagram);
   end;
-  Keep := FWasShown and (FShownUnits = FUnits);
-  if FUnits then
+  Keep := FWasShown and (FShownMode = FMode);
+  if IDE <> nil then Options := IDE.DiagramOptions else Options := DefaultDiagramOptions;
+  FDiagram.Minimap := doMinimap in Options;
+  if FMode <> dmClasses then
   begin
     Graph := nil;
     Focus := nil;
     if IDE <> nil then Graph := IDE.UnitGraph(FPage.FFileName, Focus);
-    FDiagram.ShowUnits(Graph, Focus, (IDE = nil) or IDE.DiagramForeignUnits, Keep);
+    if FMode = dmMatrix then FDiagram.ShowMatrix(Graph, Focus, Options, Keep)
+    else FDiagram.ShowUnits(Graph, Focus, Options, Keep);
   end
   else
   begin
@@ -6550,7 +6555,7 @@ begin
     end;
   end;
   FWasShown := True;
-  FShownUnits := FUnits;
+  FShownMode := FMode;
   Result := veShow;
 end;
 

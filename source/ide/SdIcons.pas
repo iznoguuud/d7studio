@@ -162,7 +162,9 @@ type
     { File | New | Android Application }
     iiAndroid,
     { Run | Apply Form Changes }
-    iiApplyFormChanges);
+    iiApplyFormChanges,
+    { the Diagram tab: the units by folder, the lines other lines imply hidden }
+    iiDiagFolders, iiDiagIndirect);
 
 const
   { the icons that also come at 32 x 32 (ICONS32, in this order): File | New | Other's items, and the
