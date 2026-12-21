@@ -112,6 +112,9 @@ function DfmRenameRoot(const DfmText, NewName, NewClass: string): string;
 procedure SplitDfmRoot(const Dfm: string; var Header: string; Names, Texts: TStrings; var Rest: string);
 { ... and back: the header, the properties' lines and the rest, each with a line break after it }
 function JoinDfmRoot(const Header: string; Texts: TStrings; const Rest: string): string;
+{ the other forms and data modules a form text's references name (Images = frmMain.ImageList1: frmMain) - a value's
+  first part that is none of the text's own objects -, each once, added to Names }
+procedure DfmReferencedRoots(const DfmText: string; Names: TStrings);
 implementation
 
 uses
@@ -805,6 +808,32 @@ begin
   Result := Header + #13#10;
   for I := 0 to Texts.Count - 1 do Result := Result + Texts[I] + #13#10;
   Result := Result + Rest + #13#10;
+end;
+
+procedure DfmReferencedRoots(const DfmText: string; Names: TStrings);
+var
+  T: TDfmText;
+  Pr: TDfmProp;
+  I, P: Integer;
+  First: string;
+begin
+  if Pos('.', DfmText) = 0 then Exit;
+  T := TDfmText.Create(DfmText);
+  try
+    if T.Root = nil then Exit;
+    for I := 0 to T.Props.Count - 1 do
+    begin
+      Pr := TDfmProp(T.Props[I]);
+      if Pr.Kind <> dvkName then Continue;
+      P := Pos('.', Pr.Raw);
+      if P = 0 then Continue;
+      First := Copy(Pr.Raw, 1, P - 1);
+      if SameText(First, T.Root.Name) or (T.FindObject(First) <> nil) or (Names.IndexOf(First) >= 0) then Continue;
+      Names.Add(First);
+    end;
+  finally
+    T.Free;
+  end;
 end;
 
 end.

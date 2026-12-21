@@ -30,7 +30,7 @@ object AppBuilder: TAppBuilder
     object MainBar: TToolBar
       Left = 0
       Top = 0
-      Width = 485
+      Width = 539
       Height = 22
       Align = alNone
       AutoSize = True
@@ -77,110 +77,127 @@ object AppBuilder: TAppBuilder
         Top = 0
         Action = FileOpenProjectCommand
       end
-      object tbSep2: TToolButton
+      object tbSep7: TToolButton
         Left = 138
+        Top = 0
+        Width = 8
+        Caption = 'tbSep7'
+        Style = tbsSeparator
+      end
+      object tbUndo: TToolButton
+        Left = 146
+        Top = 0
+        Action = EditUndoCommand
+      end
+      object tbRedo: TToolButton
+        Left = 169
+        Top = 0
+        Action = EditRedoCommand
+      end
+      object tbSep2: TToolButton
+        Left = 192
         Top = 0
         Width = 8
         Caption = 'tbSep2'
         Style = tbsSeparator
       end
       object tbAddToProject: TToolButton
-        Left = 146
+        Left = 200
         Top = 0
         Action = ProjectAddCommand
       end
       object tbRemoveFromProject: TToolButton
-        Left = 169
+        Left = 223
         Top = 0
         Action = ProjectRemoveCommand
       end
       object tbProjOptions: TToolButton
-        Left = 192
+        Left = 246
         Top = 0
         Action = ProjectOptionsCommand
       end
       object tbSep5: TToolButton
-        Left = 215
+        Left = 269
         Top = 0
         Width = 8
         Caption = 'tbSep5'
         Style = tbsSeparator
       end
       object tbViewUnits: TToolButton
-        Left = 223
+        Left = 277
         Top = 0
         Action = ViewUnitCommand
       end
       object tbViewForms: TToolButton
-        Left = 246
+        Left = 300
         Top = 0
         Action = ViewFormCommand
       end
       object tbToggleForm: TToolButton
-        Left = 269
+        Left = 323
         Top = 0
         Action = ViewToggleFormCommand
       end
       object tbSep4: TToolButton
-        Left = 292
+        Left = 346
         Top = 0
         Width = 8
         Caption = 'tbSep4'
         Style = tbsSeparator
       end
       object tbNewForm: TToolButton
-        Left = 300
+        Left = 354
         Top = 0
         Action = FileNewVclFormCommand
       end
       object tbSep6: TToolButton
-        Left = 323
+        Left = 377
         Top = 0
         Width = 8
         Caption = 'tbSep6'
         Style = tbsSeparator
       end
       object tbBuild: TToolButton
-        Left = 331
+        Left = 385
         Top = 0
         Action = ProjectBuildCommand
       end
       object tbCompile: TToolButton
-        Left = 354
+        Left = 408
         Top = 0
         Action = ProjectCompileCommand
       end
       object tbRun: TToolButton
-        Left = 377
+        Left = 431
         Top = 0
         Action = RunRunCommand
         DropdownMenu = ProcessMenu
         Style = tbsDropDown
       end
       object tbPause: TToolButton
-        Left = 415
+        Left = 469
         Top = 0
         Action = RunPauseCommand
       end
       object tbReset: TToolButton
-        Left = 438
+        Left = 492
         Top = 0
         Action = RunResetCommand
       end
       object tbSep3: TToolButton
-        Left = 461
+        Left = 515
         Top = 0
         Width = 8
         Caption = 'tbSep3'
         Style = tbsSeparator
       end
       object tbTraceInto: TToolButton
-        Left = 469
+        Left = 523
         Top = 0
         Action = RunTraceIntoCommand
       end
       object tbStepOver: TToolButton
-        Left = 492
+        Left = 546
         Top = 0
         Action = RunStepOverCommand
       end
@@ -837,33 +854,6 @@ object AppBuilder: TAppBuilder
         Left = 231
         Top = 0
         Action = aSqlRunScript
-      end
-    end
-    object UndoBar: TToolBar
-      Left = 670
-      Top = 36
-      Width = 46
-      Height = 22
-      Align = alNone
-      AutoSize = True
-      Caption = 'Undo'
-      EdgeBorders = []
-      Flat = True
-      Images = Icons
-      ParentShowHint = False
-      ShowHint = True
-      TabOrder = 15
-      Visible = False
-      Wrapable = False
-      object tbUndo: TToolButton
-        Left = 0
-        Top = 0
-        Action = EditUndoCommand
-      end
-      object tbRedo: TToolButton
-        Left = 23
-        Top = 0
-        Action = EditRedoCommand
       end
     end
   end

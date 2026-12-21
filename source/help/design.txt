@@ -37,7 +37,11 @@ The selection is also made in the [[object_treeview]] and in the instance list o
 
 A property such as a tool bar's *Images* or a control's *PopupMenu* may refer to a component of another form or data module of the project. The value's list in the [[object_inspector]] offers the components of the project's other open forms after the form's own, named with their form: *frmMain.ImageList1*.
 
-When you open a form that refers to another one, D7 Studio opens that form's unit too, behind the page you are on, so that the references show their components. If that form is closed, its references stay in the form you design and are saved with it, even though the Object Inspector shows them empty until the form is open again.
+When you open a form that refers to another one, D7 Studio opens that form's unit first, behind the page you are on, so that the references show their components; a tool bar takes its buttons' size from the other form's images as it does at run time.
+
+While other open forms refer to a form, File|Close does not close it: *Module '...' has open descendents or linked modules. Cannot close.* Close the forms that refer to it first; File|Close All and closing the project close them all. When you undo or redo a change of such a form, the forms that refer to it are read again with it.
+
+If a form a reference names is not open (it is not in the project), the reference stays in the form you design and is saved with it, even though the Object Inspector shows it empty.
 
 # Context menu
 
@@ -58,7 +62,7 @@ Right-click the form or a component for these commands. The commands of the sele
 
 # The designer's page bar
 
-The bar at the top of the design view holds, after the zoom buttons and *Undo* / *Redo*, the commands of *Edit|Form Designer*. Each button is enabled when its command applies to the selection.
+The bar at the top of the design view holds, after the zoom buttons, the commands of *Edit|Form Designer*. Each button is enabled when its command applies to the selection.
 
 | Button | Description |
 |---|---|

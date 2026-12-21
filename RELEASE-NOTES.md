@@ -11,6 +11,27 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [2.2.4.4]
+
+> **Linked forms as in Delphi 7.** A form that uses another form's image lists opens with its tool bar's buttons at
+> their size, and Undo and Redo are on the main tool bar.
+
+### Changed
+
+- **IDE**
+  - Undo and Redo are buttons of the main tool bar, after Open Project, instead of the code and design views' page bars.
+- **Form designer**
+  - A form that other open forms refer to is not closed on its own, as in Delphi 7; Close All and closing the project
+    still close every form.
+
+### Fixed
+
+- **Form designer**
+  - A tool bar using another form's image lists had larger buttons when its form was opened, or when that form was
+    closed or changed by undo; its buttons now keep their size, as in Delphi 7.
+  - A form with a main menu and other border icons or border style than the default grew by the menu bar's height each
+    time it was opened or read again.
+
 ## [2.2.4.3]
 
 > **Components of other forms.** A tool bar's *Images*, a control's *PopupMenu* and every other reference can name a
@@ -2569,7 +2590,8 @@ The first release.
   - Updates in place, keeping the settings.
   - Installs Microsoft's WinHelp viewer for Delphi 7's help.
 
-[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v2.2.4.3...HEAD
+[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v2.2.4.4...HEAD
+[2.2.4.4]: https://github.com/iznoguuud/d7studio/compare/v2.2.4.3...v2.2.4.4
 [2.2.4.3]: https://github.com/iznoguuud/d7studio/compare/v2.2.4.2...v2.2.4.3
 [2.2.4.2]: https://github.com/iznoguuud/d7studio/compare/v2.2.4.1...v2.2.4.2
 [2.2.4.1]: https://github.com/iznoguuud/d7studio/compare/v2.2.4.0...v2.2.4.1

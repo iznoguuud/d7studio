@@ -500,7 +500,7 @@ Delphi 7 has none of them.
   they are. Each form has its own zoom, kept with its scroll position when the form is closed and
   opened again, and in the project desktop for the next session. Zoomed in, the form stays sharp; over the form the mouse
   pointer is zoomed with it, in and out.
-- **The designer's commands above the form**: _Undo_ and _Redo_ (on the code editor's bar too), _Scale..._, _Tab Order..._, _Creation Order..._, _Flip
+- **The designer's commands above the form**: _Scale..._, _Tab Order..._, _Creation Order..._, _Flip
   Children_, _Hide Non-Visual Components_ (the non-visual components' tiles off every form), _Lock Controls_, _Bring to Front_, _Send to Back_, _Align..._, _Size..._, _Align to Grid_ and
   the ten alignments - edges, centers, center in window, space equally - on the bar at the top of the
   design view, each enabled when it applies to the selection. Delphi 7 has the

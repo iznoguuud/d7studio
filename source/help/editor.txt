@@ -28,7 +28,6 @@ F12 goes from the Diagram, Preview or History tab back to the code; on a unit wi
 Above the code, the page bar holds the commands of the code view:
 
 - the zoom bar: Zoom Out, Zoom In and Reset Zoom (see [[page_bar_zoom]]);
-- Undo and Redo;
 - the Macros drop-down button: Record Macro, Playback Macro, Play Macro Repeatedly and the Macro Library (see [[macros]]);
 - the Refactor drop-down button: the refactorings (see [[refactoring]]);
 - in a Pascal file, the Class and Methods/functions boxes of the [[navigation_bar]];

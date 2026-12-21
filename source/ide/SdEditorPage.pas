@@ -95,7 +95,6 @@ type
     function DesignerBar: TWinControl; virtual;
     function CodeBar: TWinControl; virtual;        // a bar of the code view's commands (none: nil)
     function MinimapBar: TWinControl; virtual;     // ... of its minimap's, at the bar's right end (none: nil)
-    function UndoBar: TWinControl; virtual;        // Undo / Redo of the code and design views (none: nil)
     { the designer's palette bar: the design view's second bar, under its page bar (none: nil) }
     function PaletteBar: TWinControl; virtual;
     function SqlBar: TWinControl; virtual;         // a .sql page's: its connection, Run (none: nil)
@@ -190,9 +189,9 @@ type
     procedure PageSaved(Page: TEditorPage); virtual;
     { A's and B's files belong to the same project (the default: True) }
     function SameProject(A, B: TEditorPage): Boolean; virtual;
-    { the forms Page's form refers to that are not open (TFormDesigner.LinkedRoots), opened with their forms
-      (the default does nothing) }
-    procedure OpenLinkedForms(Page: TEditorPage); virtual;
+    { the forms named Roots that Page's form refers to (SdDfmText.DfmReferencedRoots), each opened with its form
+      before Page's form is read, as Delphi opens a form's linked forms (the default does nothing) }
+    procedure OpenLinkedForms(Page: TEditorPage; Roots: TStrings); virtual;
   end;
 
   TPageBridge = class(TSdSourceBridge)
@@ -223,6 +222,7 @@ type
     function ProgramIcon: string; override;
     function OldProgramHeader: Boolean; override;
     function SameProject(Other: TSdSourceBridge): Boolean; override;
+    function ReadAgain(const DfmText: string): Boolean; override;
   end;
 
   { the page's file and its form for the History tab (SdHistoryFrame) }
@@ -340,6 +340,7 @@ type
     FPlacedSeq: Integer;
     FEncodingChanged: Boolean;    // converted to another encoding, not saved yet
     FDesignFailed: Boolean;
+    FDesignOpening: Boolean;          // EnsureDesigner is under way: a form it opens first may refer back to this one
     { ReleaseDesigner: the designer is out until RestoreDesigner, which shows the Design tab again
       when it was shown and selects what was selected }
     FReleased: Boolean;
@@ -1261,11 +1262,6 @@ begin
   Result := False;
 end;
 
-function TIDEServices.UndoBar: TWinControl;
-begin
-  Result := nil;
-end;
-
 function TIDEServices.PaletteBar: TWinControl;
 begin
   Result := nil;
@@ -1448,7 +1444,7 @@ begin
   Result := True;
 end;
 
-procedure TIDEServices.OpenLinkedForms(Page: TEditorPage);
+procedure TIDEServices.OpenLinkedForms(Page: TEditorPage; Roots: TStrings);
 begin
 end;
 
@@ -1518,6 +1514,13 @@ end;
 function TPageBridge.SameProject(Other: TSdSourceBridge): Boolean;
 begin
   Result := (IDE = nil) or not (Other is TPageBridge) or IDE.SameProject(FPage, TPageBridge(Other).FPage);
+end;
+
+{ the page's way of reading its form again: no undo step, the form as modified as it was }
+function TPageBridge.ReadAgain(const DfmText: string): Boolean;
+begin
+  FPage.ReadFormAgain(DfmText, DfmText);
+  Result := True;
 end;
 
 procedure TPageBridge.DesignerModified;
@@ -3343,13 +3346,14 @@ end;
 
 function TEditorPage.EnsureDesigner: Boolean;
 var
-  Errs, Anc: TStringList;
+  Errs, Anc, Roots: TStringList;
   D: TFormDesigner;
   S, DfmName: string;
   I: Integer;
 begin
   Result := FDesigner <> nil;
-  if Result or not FHasForm or FDesignFailed then Exit;
+  if Result or not FHasForm or FDesignFailed or FDesignOpening then Exit;
+  FDesignOpening := True;
   Errs := TStringList.Create;
   D := TFormDesigner.Create(DesignPanel, FBridge, False);     // the page's frame is around it
   try
@@ -3359,12 +3363,25 @@ begin
       D.ModuleClass := FRootModule;
       { an inherited form: its ancestors' forms first }
       Anc := TStringList.Create;
+      Roots := TStringList.Create;
       try
         if not LoadAncestors(FDfmText, Anc) then
           raise Exception.CreateFmt('the form of its ancestor %s is not found (it must be a form of the project)',
             [FSGetAncestorName(GetSource, FFormClass)]);
+        { the forms its components refer to before it, as Delphi opens a form's linked forms: the references
+          are set while the form is read, before its components' Loaded (a tool bar lays its buttons out by its
+          images there) }
+        DfmReferencedRoots(FDfmText, Roots);
+        for I := 0 to Anc.Count - 1 do DfmReferencedRoots(Anc[I], Roots);
+        if (Roots.Count > 0) and (IDE <> nil) then
+          try
+            IDE.OpenLinkedForms(Self, Roots);
+          except
+            ReportCaughtError('form designer, the forms ' + ExtractFileName(FormFileName) + ' refers to opened');
+          end;
         D.LoadFromText(DfmToHost(FDfmText), Errs, Anc);
       finally
+        Roots.Free;
         Anc.Free;
       end;
       if Errs.Count > 0 then
@@ -3390,13 +3407,6 @@ begin
         FDesignZoom := 0;
       end;
       Result := True;
-      { the forms its components refer to, opened with it, as Delphi opens a form's linked forms }
-      if IDE <> nil then
-        try
-          IDE.OpenLinkedForms(Self);
-        except
-          ReportCaughtError('form designer, the forms ' + ExtractFileName(FormFileName) + ' refers to opened');
-        end;
     except
       on E: Exception do
       begin
@@ -3408,6 +3418,7 @@ begin
       end;
     end;
   finally
+    FDesignOpening := False;
     D.Free;
     Errs.Free;
   end;
@@ -6419,7 +6430,7 @@ begin
   if FPage.NavigationWanted then Nav := IDE.NavigationBar
   else if FPage.IsSql then Nav := IDE.SqlBar
   else Nav := nil;
-  FPage.FPageBar.Arrange([IDE.ZoomBar, IDE.UndoBar, IDE.CodeBar, Nav, IDE.MinimapBar], Nav);
+  FPage.FPageBar.Arrange([IDE.ZoomBar, IDE.CodeBar, Nav, IDE.MinimapBar], Nav);
 end;
 
 { the form designer of a unit with a form; the form shown as text on another page is shown there }
@@ -6470,7 +6481,7 @@ end;
 
 procedure TDesignPageView.ArrangeBar;
 begin
-  FPage.FPageBar.Arrange([IDE.ZoomBar, IDE.UndoBar, IDE.DesignerBar], nil);
+  FPage.FPageBar.Arrange([IDE.ZoomBar, IDE.DesignerBar], nil);
 end;
 
 { the components of a palette category to drop on the form (SdPaletteBar) }

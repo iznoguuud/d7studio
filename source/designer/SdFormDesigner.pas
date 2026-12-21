@@ -83,9 +83,12 @@ type
       default False }
     function OldProgramHeader: Boolean; virtual;
     { Other's form belongs to the same project as this one's: a reference to another form (Images =
-      frmMain.ImageList1) goes to a form of the project first - two projects of a group may each have a frmMain; by
+      frmMain.ImageList1) goes to a form of the project - two projects of a group may each have a frmMain; by
       default True }
     function SameProject(Other: TSdSourceBridge): Boolean; virtual;
+    { the form read again from DfmText, its own text, with the page's undo and modified state as they are
+      (TFormDesigner.ReadAgain); False: not done here - the default }
+    function ReadAgain(const DfmText: string): Boolean; virtual;
   end;
 
   { IDE-wide design services (inspector, menus); assigned by the main form }
@@ -382,8 +385,9 @@ type
     procedure FindLinks(Root: TComponent; const DfmText: string; Own: Boolean);
     { the links whose forms are open set into their properties }
     procedure ResolveLinks;
-    { Gone, another designer's root, is about to go: the references to it and its components kept as links }
-    procedure KeepLinksTo(Gone: TComponent);
+    { the form's components refer to Gone, another designer's root, or its components; Keep: Gone is about to go -
+      every such reference kept as a link }
+    function RefersTo(Gone: TComponent; Keep: Boolean): Boolean;
     { the form text with the waiting links of the form's own text written into their objects }
     function WithLinks(const Text: string): string;
     { a component of the form by its name - a placed frame's by its path, Frame31.Frame21.Button1 }
@@ -543,6 +547,12 @@ type
       does not know) is written to error.log and added to Errors (nil: not wanted) }
     procedure Reload(const DfmText: string; Ancestors: TStrings; const Selected: string;
       Errors: TStrings = nil);
+    { the form read again from DfmText, its own text, after a form it refers to was read again: the references go
+      to the new components before Loaded, as when it was opened (TSdSourceBridge.ReadAgain; without a bridge
+      that does it, Reload with the selection and the modified state kept) }
+    procedure ReadAgain(const DfmText: string);
+    { other open forms refer to this one's components: closing it would take their references' components away }
+    function HasLinkedForms: Boolean;
     function SelectionNames: string;          // the selected components' names, comma text
     { the components named in Selected (SelectionNames' comma text) selected in one step; names not
       found are skipped, nothing found leaves the selection as it is }
@@ -664,9 +674,6 @@ type
       LoadFromText takes them into Module again. nil: no custom module }
     property ModuleClass: TComponentClass read FModuleClass write FModuleClass;
     property Module: TComponent read FModule;
-    { the names of the other forms whose components the form refers to and which are not open (the IDE opens
-      them, as Delphi opens a form's linked forms) }
-    procedure LinkedRoots(Names: TStrings);
     { the root's properties as Delphi writes a root of ModuleClass - the class's published
       properties in their order, then Left, Top, Height, Width -, with the host's values of those
       it represents; '' without a module }
@@ -1828,6 +1835,9 @@ begin
   DesignStyle(S, E);
   Thin := ThinFrameWanted;
   if (S = S0) and (E = E0) and (Thin = FThinFrame) then Exit;
+  { the menu bar's strip counted first - the menu is read after the window was made, and its strip comes with the
+    next frame calculation: the client kept is the one under it, else the window grew by the bar at every read }
+  if BarWanted <> (FBarHeight > 0) then UIFrameChanged(Self);
   CW := ClientWidth;
   CH := ClientHeight;
   FThinFrame := Thin;
@@ -3548,8 +3558,25 @@ end;
 
 var
   Designers: TList;              // every TFormDesigner there is: the forms whose components a form may refer to
+  Rereading: TList;              // the designers in Reload now: not read again for a form they refer to (a cycle)
 
-{ the other designers each told of Root, which goes - its components' references kept (KeepLinksTo) -, or that a
+{ the open designers but Caller whose forms refer to Root or its components, those being read again left out }
+procedure ReferringDesigners(Caller: TFormDesigner; Root: TComponent; List: TList);
+var
+  I: Integer;
+  D: TFormDesigner;
+begin
+  if Designers = nil then Exit;
+  for I := 0 to Designers.Count - 1 do
+  begin
+    D := TFormDesigner(Designers[I]);
+    if (D <> Caller) and not D.FLoading and not D.FDestroying and (D.FRoot <> nil) and
+      (Rereading.IndexOf(D) < 0) and D.RefersTo(Root, False) then
+      List.Add(D);
+  end;
+end;
+
+{ the other designers each told of Root, which goes - its components' references kept (RefersTo) -, or that a
   form came (Root nil): their waiting references resolved }
 procedure OtherDesigners(Caller: TFormDesigner; Root: TComponent);
 var
@@ -3561,7 +3588,7 @@ begin
   begin
     D := TFormDesigner(Designers[I]);
     if (D = Caller) or D.FLoading or D.FDestroying or (D.FRoot = nil) then Continue;
-    if Root <> nil then D.KeepLinksTo(Root) else D.ResolveLinks;
+    if Root <> nil then D.RefersTo(Root, True) else D.ResolveLinks;
   end;
 end;
 
@@ -3622,7 +3649,7 @@ var
   T: TDfmText;
   O: TDfmObject;
   Pr: TDfmProp;
-  Instance: TComponent;
+  Instance, C: TComponent;
   Info: PPropInfo;
   I, K, P: Integer;
   First: string;
@@ -3655,9 +3682,13 @@ begin
         { the form's own (Frame21.Button1: a placed frame's component) }
         First := Copy(Pr.Raw, 1, P - 1);
         if SameText(First, Root.Name) or (Root.FindComponent(First) <> nil) then Continue;
-        { the reader takes the first open form of the name, maybe another project's: ResolveLinks sets it }
-        if GetOrdProp(Instance, Info) <> 0 then SetOrdProp(Instance, Info, 0);
-        AddLink(Root, Instance, Pr.Path, Pr.Raw, Own);
+        { the reader takes the first open form of the name, maybe another project's: the project's form's
+          component, set only when it differs (a tool bar lays its buttons out again at each change of its
+          images), else none and a link }
+        C := FindDesignedComponent(Pr.Raw, Self, Self);
+        if (C <> nil) and not (C is GetTypeData(Info^.PropType^)^.ClassType) then C := nil;
+        if GetOrdProp(Instance, Info) <> Integer(C) then SetOrdProp(Instance, Info, Integer(C));
+        if C = nil then AddLink(Root, Instance, Pr.Path, Pr.Raw, Own);
       end;
     end;
   finally
@@ -3693,9 +3724,11 @@ begin
   end;
 end;
 
-procedure TFormDesigner.KeepLinksTo(Gone: TComponent);
+function TFormDesigner.RefersTo(Gone: TComponent; Keep: Boolean): Boolean;
+var
+  Found: Boolean;
 
-  procedure Keep(Root, Instance: TComponent; Own: Boolean);
+  procedure Scan(Root, Instance: TComponent; Own: Boolean);
   var
     List: PPropList;
     Count, K: Integer;
@@ -3719,6 +3752,8 @@ procedure TFormDesigner.KeepLinksTo(Gone: TComponent);
         else
           Continue;
         if ComponentPropInfo(Instance, Info^.Name) = nil then Continue;
+        Found := True;
+        if not Keep then Exit;
         { the ancestor's text holds a reference the ancestor alone has too: not the form's own }
         Mine := Own;
         Anc := nil;
@@ -3736,19 +3771,27 @@ procedure TFormDesigner.KeepLinksTo(Gone: TComponent);
     end;
   end;
 
-  procedure KeepAll(Root: TComponent; Own: Boolean);
+  procedure ScanAll(Root: TComponent; Own: Boolean);
   var
     I: Integer;
   begin
     if Root = nil then Exit;
-    Keep(Root, Root, Own);
-    for I := 0 to Root.ComponentCount - 1 do Keep(Root, Root.Components[I], Own);
+    Scan(Root, Root, Own);
+    for I := 0 to Root.ComponentCount - 1 do
+    begin
+      if Found and not Keep then Exit;
+      Scan(Root, Root.Components[I], Own);
+    end;
   end;
 
 begin
-  if (Gone = nil) or (Gone.Name = '') or (Gone = FRoot) then Exit;
-  KeepAll(FRoot, True);
-  KeepAll(FAncestorRoot, False);
+  Found := False;
+  if (Gone <> nil) and (Gone.Name <> '') and (Gone <> FRoot) and (FRoot <> nil) then
+  begin
+    ScanAll(FRoot, True);
+    if Keep then ScanAll(FAncestorRoot, False);
+  end;
+  Result := Found;
 end;
 
 function TFormDesigner.WithLinks(const Text: string): string;
@@ -3876,24 +3919,6 @@ begin
   if D = nil then Exit;
   Rest := Copy(Name, P + 1, MaxInt);
   if (Rest = '') or SameText(Rest, 'Owner') then Result := D.FRoot else Result := D.OwnComponent(Rest);
-end;
-
-procedure TFormDesigner.LinkedRoots(Names: TStrings);
-var
-  I: Integer;
-  L: TDesignLink;
-  Info: PPropInfo;
-  RootName: string;
-begin
-  for I := 0 to FLinks.Count - 1 do
-  begin
-    L := TDesignLink(FLinks[I]);
-    Info := ComponentPropInfo(L.Instance, L.PropName);
-    if (Info = nil) or (GetOrdProp(L.Instance, Info) <> 0) then Continue;
-    RootName := Copy(L.Target, 1, Pos('.', L.Target) - 1);
-    if (RootName <> '') and (Names.IndexOf(RootName) < 0) and (FindRootDesigner(RootName, Self, Self) = nil) then
-      Names.Add(RootName);
-  end;
 end;
 
 constructor TFormDesigner.Create(AParent: TWinControl; ABridge: TSdSourceBridge; Bordered: Boolean);
@@ -4230,89 +4255,97 @@ begin
   FreeFrameChains;                 // the frames' form files as they are now
   M := nil;
   F := TSdDesignForm.CreateNew(nil);
+  { one global loading, as the VCL reads a form at run time: Loaded comes once, after every text and after the
+    references to other forms are set (a tool bar lays its buttons out at Loaded, by its images) }
+  BeginGlobalLoading;
   try
-    FForm := F;
-    FRoot := F;
-    HostText := DfmText;
-    if (FModuleClass <> nil) and FModuleClass.InheritsFrom(TDataModule) then
-    begin
-      M := NewModule(ObjName);
-      HostText := SplitModule(DfmText, M, ModuleText);
-    end;
-    TComponentCracker(F).SetDesigning(True);
-    CreateSubClass(F, ObjClass, FBridge.GetUnitName, TSdDesignForm);
-    F.OldCreateOrder := True;      // the default for forms that do not store the property
-    F.Designer := Self;
-    F.FDsg := Self;
-    F.ParentWindow := FSurface.FStage.Handle;
-    FAncestorMethods.Clear;
-    if (Ancestors <> nil) and (Ancestors.Count > 0) then
-    begin
-      { each ancestor's text is converted once: the ancestor alone is read from the same data }
-      Bins := TList.Create;
-      try
-        FReadingAncestors := True;
-        try
-          ReadInherited(F, Ancestors, Bins);
-        finally
-          FReadingAncestors := False;
-        end;
-        FAncestorRoot := TSdDesignForm.CreateNew(nil);
-        TComponentCracker(FAncestorRoot).SetDesigning(True);
-        FAncestorRoot.OldCreateOrder := True;
-        for I := 0 to Bins.Count - 1 do
-        begin
-          TStream(Bins[I]).Position := 0;
-          ReadStream(FAncestorRoot, TStream(Bins[I]), False);
-        end;
-        { TCustomForm.ReadState sets OldCreateOrder to True before each text only in a class that derives
-          from TForm itself: the ancestor alone, a TSdDesignForm, at every text, the designed form, of a
-          class derived from TSdDesignForm, never - as the ancestors' classes at run time. The ancestor
-          alone takes the value the ancestors' texts gave the form, or a form two or more levels down
-          writes OldCreateOrder although no ancestor changed it }
-        FAncestorRoot.OldCreateOrder := F.OldCreateOrder;
-      finally
-        for I := 0 to Bins.Count - 1 do TObject(Bins[I]).Free;
-        Bins.Free;
+    try
+      FForm := F;
+      FRoot := F;
+      HostText := DfmText;
+      if (FModuleClass <> nil) and FModuleClass.InheritsFrom(TDataModule) then
+      begin
+        M := NewModule(ObjName);
+        HostText := SplitModule(DfmText, M, ModuleText);
       end;
+      TComponentCracker(F).SetDesigning(True);
+      CreateSubClass(F, ObjClass, FBridge.GetUnitName, TSdDesignForm);
+      F.OldCreateOrder := True;      // the default for forms that do not store the property
+      F.Designer := Self;
+      F.FDsg := Self;
+      F.ParentWindow := FSurface.FStage.Handle;
+      FAncestorMethods.Clear;
+      if (Ancestors <> nil) and (Ancestors.Count > 0) then
+      begin
+        { each ancestor's text is converted once: the ancestor alone is read from the same data }
+        Bins := TList.Create;
+        try
+          FReadingAncestors := True;
+          try
+            ReadInherited(F, Ancestors, Bins);
+          finally
+            FReadingAncestors := False;
+          end;
+          FAncestorRoot := TSdDesignForm.CreateNew(nil);
+          TComponentCracker(FAncestorRoot).SetDesigning(True);
+          FAncestorRoot.OldCreateOrder := True;
+          for I := 0 to Bins.Count - 1 do
+          begin
+            TStream(Bins[I]).Position := 0;
+            ReadStream(FAncestorRoot, TStream(Bins[I]), False);
+          end;
+          { TCustomForm.ReadState sets OldCreateOrder to True before each text only in a class that derives
+            from TForm itself: the ancestor alone, a TSdDesignForm, at every text, the designed form, of a
+            class derived from TSdDesignForm, never - as the ancestors' classes at run time. The ancestor
+            alone takes the value the ancestors' texts gave the form, or a form two or more levels down
+            writes OldCreateOrder although no ancestor changed it }
+          FAncestorRoot.OldCreateOrder := F.OldCreateOrder;
+        finally
+          for I := 0 to Bins.Count - 1 do TObject(Bins[I]).Free;
+          Bins.Free;
+        end;
+      end;
+      ReadText(F, HostText, CheckMethods);
+      { the name, but not as the caption: csSetCaption would give a form whose text has no Caption
+        its name as one (and the next save would write it) }
+      Style := F.ControlStyle;
+      F.ControlStyle := Style - [csSetCaption];
+      F.Name := ObjName;
+      F.ControlStyle := Style;
+      if M <> nil then ReadText(M, ModuleText, CheckMethods);
+      { references to other forms: those the reader left waiting become the designer's links, the reader's own
+        waiting list let go of - before Loaded, as at run time }
+      RemoveFixupReferences(F, '');
+      if FAncestorRoot <> nil then RemoveFixupReferences(FAncestorRoot, '');
+      if M <> nil then RemoveFixupReferences(M, '');
+      DropLinks(nil);
+      if Ancestors <> nil then
+        for I := 0 to Ancestors.Count - 1 do
+        begin
+          FindLinks(FAncestorRoot, Ancestors[I], False);
+          FindLinks(F, Ancestors[I], False);
+        end;
+      FindLinks(F, HostText, True);
+      ResolveLinks;
+      NotifyGlobalLoading;
+    except
+      FLoading := False;
+      FLoadErrors := nil;
+      FForm := nil;
+      FRoot := nil;
+      F.Designer := nil;
+      F.Free;
+      FreeAndNil(FAncestorRoot);
+      M.Free;
+      raise;
     end;
-    ReadText(F, HostText, CheckMethods);
-    { the name, but not as the caption: csSetCaption would give a form whose text has no Caption
-      its name as one (and the next save would write it) }
-    Style := F.ControlStyle;
-    F.ControlStyle := Style - [csSetCaption];
-    F.Name := ObjName;
-    F.ControlStyle := Style;
-    if M <> nil then ReadText(M, ModuleText, CheckMethods);
-  except
-    FLoading := False;
-    FLoadErrors := nil;
-    FForm := nil;
-    FRoot := nil;
-    F.Designer := nil;
-    F.Free;
-    FreeAndNil(FAncestorRoot);
-    M.Free;
-    raise;
+  finally
+    EndGlobalLoading;
   end;
   FModule := M;
   FLoading := False;
   FLoadErrors := nil;
   if Ancestors <> nil then FAncestorTexts.Assign(Ancestors) else FAncestorTexts.Clear;
-  { references to other forms: those the reader left waiting become the designer's links, the reader's own
-    waiting list let go of }
-  RemoveFixupReferences(F, '');
-  if FAncestorRoot <> nil then RemoveFixupReferences(FAncestorRoot, '');
-  if M <> nil then RemoveFixupReferences(M, '');
-  DropLinks(nil);
-  if Ancestors <> nil then
-    for I := 0 to Ancestors.Count - 1 do
-    begin
-      FindLinks(FAncestorRoot, Ancestors[I], False);
-      FindLinks(F, Ancestors[I], False);
-    end;
-  FindLinks(F, HostText, True);
-  ResolveLinks;
   { the window was made when it got its parent window, before BorderStyle and BorderIcons were
     read, and the VCL does not make it again for them at design time: its frame now, the client
     size kept (what the .dfm stores) }
@@ -4418,7 +4451,9 @@ var
   OldForm, OldAnc: TSdDesignForm;
   OldModule: TComponent;
   Stage: HWND;
-  Errs: TStringList;
+  Errs, Texts: TStringList;
+  Refs: TList;
+  I: Integer;
   OldStage: TRect;
   Gone, Kept: HRGN;
 begin
@@ -4429,6 +4464,9 @@ begin
   OldStage := FSurface.FStage.BoundsRect;
   SendMessage(Stage, WM_SETREDRAW, 0, 0);
   Errs := TStringList.Create;
+  Refs := TList.Create;
+  Texts := TStringList.Create;
+  Rereading.Add(Self);
   try
     DesignHost.NotifyDesignerClosed(Self);
     ClearHelpers;
@@ -4461,6 +4499,16 @@ begin
       OldForm.ParentWindow := 0;
     except
     end;
+    { the other forms that refer to the old components are read again from their texts as they are now, once
+      this one is there: their references set before their components' Loaded, as when they were opened (a tool
+      bar whose images went and came lays its buttons out again, larger); until then they are as a form being read:
+      nothing they hear of makes them modified (an action list whose images go tells its designer) }
+    ReferringDesigners(Self, OldForm, Refs);
+    for I := 0 to Refs.Count - 1 do
+    begin
+      Texts.Add(TFormDesigner(Refs[I]).SaveToText);
+      TFormDesigner(Refs[I]).FLoading := True;
+    end;
     OtherDesigners(Self, OldForm);   // the other forms' references to the old components, kept ...
     FreeCaught(OldForm, 'form designer, the form read again: the old one freed');
     OldAnc.Free;
@@ -4472,7 +4520,18 @@ begin
     { a form text that lost something on the way back - a step, a component its frame or ancestor
       no longer has (never silently; ReaderError logged each) }
     if (Errs.Count > 0) and (Errors <> nil) then Errors.AddStrings(Errs);
+    for I := 0 to Refs.Count - 1 do
+      if Designers.IndexOf(Refs[I]) >= 0 then
+      begin
+        TFormDesigner(Refs[I]).FLoading := False;
+        TFormDesigner(Refs[I]).ReadAgain(Texts[I]);
+      end;
   finally
+    for I := 0 to Refs.Count - 1 do
+      if Designers.IndexOf(Refs[I]) >= 0 then TFormDesigner(Refs[I]).FLoading := False;
+    Rereading.Remove(Self);
+    Texts.Free;
+    Refs.Free;
     Errs.Free;
     SendMessage(Stage, WM_SETREDRAW, 1, 0);
     { a stage made smaller while it did not redraw counted as hidden: Windows did not invalidate
@@ -4487,6 +4546,41 @@ begin
       DeleteObject(Gone);
     end;
     RedrawWindow(Stage, nil, 0, RDW_INVALIDATE or RDW_ERASE or RDW_FRAME or RDW_ALLCHILDREN or RDW_UPDATENOW);
+  end;
+end;
+
+procedure TFormDesigner.ReadAgain(const DfmText: string);
+var
+  Anc: TStringList;
+  WasModified: Boolean;
+begin
+  if FRoot = nil then Exit;
+  if (FBridge <> nil) and FBridge.ReadAgain(DfmText) then Exit;
+  WasModified := FModified;
+  Anc := TStringList.Create;
+  try
+    Anc.Assign(FAncestorTexts);
+    try
+      Reload(DfmText, Anc, SelectionNames);
+    except
+      ReportCaughtError('form designer, a form that refers to another read again');
+    end;
+  finally
+    Anc.Free;
+  end;
+  FModified := WasModified;
+end;
+
+function TFormDesigner.HasLinkedForms: Boolean;
+var
+  L: TList;
+begin
+  L := TList.Create;
+  try
+    if FRoot <> nil then ReferringDesigners(Self, FRoot, L);
+    Result := L.Count > 0;
+  finally
+    L.Free;
   end;
 end;
 
@@ -6221,6 +6315,11 @@ end;
 function TSdSourceBridge.SameProject(Other: TSdSourceBridge): Boolean;
 begin
   Result := True;
+end;
+
+function TSdSourceBridge.ReadAgain(const DfmText: string): Boolean;
+begin
+  Result := False;
 end;
 
 procedure TFormDesigner.SelectionChanged;
@@ -9844,9 +9943,11 @@ end;
 initialization
   DesignEnv := TDesignEnvironment.Create;
   Designers := TList.Create;
+  Rereading := TList.Create;
   TextLineMessage := RegisterWindowMessage('D7Studio.TextLine');
 
 finalization
+  FreeAndNil(Rereading);
   FreeAndNil(Designers);
   FreeAndNil(DesignEnv);
   FreeFormFiles;

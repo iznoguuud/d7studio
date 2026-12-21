@@ -142,7 +142,6 @@ type
     function SqlBar: TWinControl; override;
     function SqlCompletions(Page: TEditorPage; List: TCIItemList; var Start: Integer): Boolean; override;
     function MinimapBar: TWinControl; override;
-    function UndoBar: TWinControl; override;
     function PaletteBar: TWinControl; override;
     function ViewTabsMenu: TPopupMenu; override;
     function ViewTabsAtRight: Boolean; override;
@@ -179,7 +178,7 @@ type
     procedure TestMarksWanted; override;
     procedure PageSaved(Page: TEditorPage); override;
     function SameProject(A, B: TEditorPage): Boolean; override;
-    procedure OpenLinkedForms(Page: TEditorPage); override;
+    procedure OpenLinkedForms(Page: TEditorPage; Roots: TStrings); override;
     function PeekPage(const FileName: string; out Opened: Boolean): TEditorPage; override;
     procedure ClosePeeked(Page: TEditorPage); override;
     procedure UnitNames(Page: TEditorPage; const Prefix: string; List: TCIItemList); override;
@@ -196,6 +195,9 @@ type
     tbSep1: TToolButton;
     tbSaveAll: TToolButton;
     tbOpenProject: TToolButton;
+    tbSep7: TToolButton;
+    tbUndo: TToolButton;
+    tbRedo: TToolButton;
     tbSep2: TToolButton;
     tbAddToProject: TToolButton;
     tbRemoveFromProject: TToolButton;
@@ -963,9 +965,6 @@ type
     tbRefactor: TToolButton;
     MinimapBar: TToolBar;
     tbMinimap: TToolButton;
-    UndoBar: TToolBar;
-    tbUndo: TToolButton;
-    tbRedo: TToolButton;
     MinimapPopup: TPopupMenu;
     mmShow: TMenuItem;
     mmSep1: TMenuItem;
@@ -2410,6 +2409,7 @@ type
     function ConfirmSave(Page: TWinControl): Boolean;
     procedure LeavePage(Page: TWinControl; Swap: Boolean);
     function CloseDoc(Doc: TWinControl; Prompt: Boolean): Boolean;
+    function CloseDocAsked(Doc: TWinControl): Boolean;
     procedure ActivatePage(Page: TWinControl);
     procedure AddPageTab(Page: TWinControl);
     procedure AddDoc(Doc: TWinControl);
@@ -3836,12 +3836,6 @@ begin
   Result := FMain.MinimapBar;
 end;
 
-{ Undo and Redo of the code and design views: the Edit menu's actions }
-function TMainServices.UndoBar: TWinControl;
-begin
-  Result := FMain.UndoBar;
-end;
-
 { Environment Options | Designer | Categories shown as: the palette bar's categories as a drop-down list (0) or as
   tabs (1, and a value it does not know) }
 function PaletteCategoryStyle: TPaletteCategories;
@@ -4054,28 +4048,21 @@ begin
   Result := FMain.ProjectOfFile(A.FileName) = FMain.ProjectOfFile(B.FileName);
 end;
 
-{ the unit of each form Page's form refers to and which is not open (Images = frmMain.ImageList1) - of Page's project,
-  else of another loaded one - opened with its form, not shown }
-procedure TMainServices.OpenLinkedForms(Page: TEditorPage);
+{ the unit of each form named in Roots (Images = frmMain.ImageList1: frmMain) - of Page's project, else of another
+  loaded one - opened with its form, not shown; one open already keeps its page }
+procedure TMainServices.OpenLinkedForms(Page: TEditorPage; Roots: TStrings);
 var
-  Names: TStringList;
   I: Integer;
   U: TProjectUnit;
   P: TEditorPage;
 begin
-  if (Page.Designer = nil) or FMain.FClosing then Exit;
-  Names := TStringList.Create;
-  try
-    Page.Designer.LinkedRoots(Names);
-    for I := 0 to Names.Count - 1 do
-    begin
-      U := FMain.UnitOfForm(Names[I], FMain.ProjectOfFile(Page.FileName));
-      if U = nil then Continue;
-      P := FMain.OpenFile(U.FileName, False);
-      if P <> nil then P.EnsureDesigner;
-    end;
-  finally
-    Names.Free;
+  if FMain.FClosing then Exit;
+  for I := 0 to Roots.Count - 1 do
+  begin
+    U := FMain.UnitOfForm(Roots[I], FMain.ProjectOfFile(Page.FileName));
+    if (U = nil) or SameText(U.FileName, Page.FileName) then Continue;
+    P := FMain.OpenFile(U.FileName, False);
+    if P <> nil then P.EnsureDesigner;
   end;
 end;
 
@@ -13511,7 +13498,7 @@ end;
 procedure TAppBuilder.TabsClose(Sender: TObject; Index: Integer);
 begin
   if (Index >= 0) and (Index < FDocs.Count) then
-    CloseDoc(TWinControl(FDocs[Index]), True);
+    CloseDocAsked(TWinControl(FDocs[Index]));
 end;
 
 { the keyboard to Doc's view - a file's (the code, the designed form, the diagram ...) or a resource's
@@ -13877,13 +13864,44 @@ begin
     LeavePage(Doc, not(FClosing or FClosingAll));
 end;
 
+{ a page the user closes (File|Close, a file tab's close box), asked about its changes: refused while other open
+  forms refer to its form's components, as Delphi 7 refuses it - their references would lose them }
+function TAppBuilder.CloseDocAsked(Doc: TWinControl): Boolean;
+begin
+  if (Doc is TEditorPage) and (TEditorPage(Doc).Designer <> nil) and TEditorPage(Doc).Designer.HasLinkedForms then
+  begin
+    MessageBox(Handle, PChar(Format('Module ''%s'' has open descendents or linked modules. Cannot close.',
+      [ExtractFileName(TEditorPage(Doc).FileName)])), 'Error', MB_OK or MB_ICONERROR);
+    Result := False;
+  end
+  else
+    Result := CloseDoc(Doc, True);
+end;
+
 { every page closes, the last first - those without a tab before them; False: one did not (Prompt: its changes
   were not let go) }
 function TAppBuilder.CloseAllDocs(Prompt: Boolean): Boolean;
+
+  { a form that other open forms refer to closes after them: their references keep its components while they
+    are asked about and saved }
+  function NextDoc: TWinControl;
+  var
+    I: Integer;
+  begin
+    for I := AllDocCount - 1 downto 0 do
+    begin
+      Result := AllDoc(I);
+      if not (Result is TEditorPage) or (TEditorPage(Result).Designer = nil) or
+        not TEditorPage(Result).Designer.HasLinkedForms then
+        Exit;
+    end;
+    Result := AllDoc(AllDocCount - 1);
+  end;
+
 begin
   Result := True;
   while AllDocCount > 0 do
-    if not CloseDoc(AllDoc(AllDocCount - 1), Prompt) then
+    if not CloseDoc(NextDoc, Prompt) then
     begin
       Result := False;
       Exit;
@@ -19743,7 +19761,7 @@ end;
 procedure TAppBuilder.ActClose(Sender: TObject);
 begin
   if ActiveDoc <> nil then
-    CloseDoc(ActiveDoc, True);
+    CloseDocAsked(ActiveDoc);
 end;
 
 function TAppBuilder.CloseAllFiles: Boolean;
