@@ -15,11 +15,15 @@ unit AiClaude;
   built and the streams read here.
 
   What a request holds:
-    * the model (default claude-opus-5-5), max_tokens (64000: thinking counts toward it), and
+    * the model (default claude-opus-5-6), max_tokens (64000: thinking counts toward it), and
       stream: true;
     * thinking (type adaptive, with a display) and output_config.effort on the models that
       take them; display "summarized" (default) returns readable summaries of the reasoning,
       "updates" (a beta) only the short progress notes, "omitted" nothing;
+    * thinking.block_binding (beta thinking-binding-controls-2026-08-01) on the models that refuse
+      a request whose system prompt, tools or earlier messages are not those their reasoning was
+      made with: the system prompt follows the project's instruction files and the tools its
+      settings files, so the API is told to drop such reasoning ("drop_block") and answer;
     * the system prompt as one text block with a cache breakpoint, and the request's automatic
       cache breakpoint (top-level cache_control) for the growing conversation;
     * the tools with eager_input_streaming: their input streams as it is generated and is not
@@ -113,6 +117,7 @@ const
   FallbackBeta = 'server-side-fallback-2026-07-01';
   UpdatesBeta = 'thinking-display-updates-2026-08-18';
   CompactBeta = 'compact-2026-01-12';
+  BindingBeta = 'thinking-binding-controls-2026-08-01';
 
 { capabilities by model id }
 function ClaudeAdaptiveThinking(const Model: string): Boolean;
@@ -120,6 +125,8 @@ function ClaudeCompaction(const Model: string): Boolean;
 function ClaudeContextWindow(const Model: string): Int64;
 function ClaudeServerFallback(const Model: string): Boolean;
 function ClaudeUpdatesDisplay(const Model: string): Boolean;
+{ Model refuses reasoning sent back after the system prompt, the tools or an earlier message changed, on every account }
+function ClaudeChecksHistory(const Model: string): Boolean;
 { the type of the web search tool for Model: the one with dynamic filtering from Claude 4.6 on, else the basic one }
 function ClaudeWebSearchType(const Model: string): string;
 
@@ -154,7 +161,8 @@ const
 
 function ClaudeServerFallback(const Model: string): Boolean;
 begin
-  Result := (Model = 'claude-opus-5-5') or (Model = 'claude-opus-5') or (Model = 'claude-sonnet-5-5') or
+  Result := (Model = 'claude-opus-5-6') or (Model = 'claude-opus-5-5') or (Model = 'claude-opus-5') or
+    (Model = 'claude-sonnet-5-6') or (Model = 'claude-sonnet-5-5') or
     (Model = 'claude-fable-5-2') or (Model = 'claude-fable-5-1') or (Model = 'claude-mythos-5-2') or
     (Model = 'claude-mythos-5-1');
 end;
@@ -162,7 +170,14 @@ end;
 function ClaudeUpdatesDisplay(const Model: string): Boolean;
 begin
   Result := KitStartsWith(Model, 'claude-fable-5') or (Model = 'claude-mythos-5-2') or
-    (Model = 'claude-mythos-5-1') or (Model = 'claude-opus-5-5') or (Model = 'claude-sonnet-5-5');
+    (Model = 'claude-mythos-5-1') or (Model = 'claude-opus-5-6') or (Model = 'claude-opus-5-5') or
+    (Model = 'claude-sonnet-5-6') or (Model = 'claude-sonnet-5-5');
+end;
+
+function ClaudeChecksHistory(const Model: string): Boolean;
+begin
+  Result := (Model = 'claude-opus-5-6') or (Model = 'claude-sonnet-5-6') or (Model = 'claude-fable-5-2') or
+    (Model = 'claude-mythos-5-2');
 end;
 
 function ClaudeWebSearchType(const Model: string): string;
@@ -613,6 +628,11 @@ begin
       if (R = 'updates') and not ClaudeUpdatesDisplay(Model) then R := 'summarized';
       if (R = 'summarized') or (R = 'updates') then Th.PutStr('display', R);
       if R = 'updates' then AddBeta(UpdatesBeta);
+      if ClaudeChecksHistory(Model) then
+      begin
+        Th.PutObject('block_binding').PutStr('prefix_mismatch_behavior', 'drop_block');
+        AddBeta(BindingBeta);
+      end;
       E := Effort;
       if E <> '' then Req.PutObject('output_config').PutStr('effort', E);
     end;

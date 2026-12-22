@@ -11,6 +11,52 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [2.2.6.0]
+
+> **Icons for every scale, from the form designer.** `TImageCollection` and `TVirtualImageList` hold your pictures at
+> several sizes and show the right one on every monitor, and forms that use them open in RAD Studio too. The AI
+> Assistant knows Claude Opus 5.6, now Claude's default model, and Claude Sonnet 5.6.
+
+### Added
+
+- **IDE**
+  - Diagram tab: *Linked Classes* adds the classes of other units linked to the unit's - ancestors, descendants, the types
+    of fields and properties, and dashed those the code uses; off at first.
+- **RTL/VCL**
+  - Images for every scale, designed in the IDE: `TImageCollection` holds pictures at several sizes, `TVirtualImageList`
+    is the image list made of them, for tool bars, menus, lists and trees.
+    - On the palette page *Win32* of D7 Studio and Delphi 7's IDE, each with an editor: files such as `save.png`,
+      `save_24.png` and `save@2x.png` become one image; existing image lists are imported.
+    - The components, properties and form data are named as RAD Studio's, so a form that uses them opens in both. Their
+      sources were written from scratch: they contain none of RAD Studio's code.
+
+### Changed
+
+- **IDE**
+  - Diagram tab
+    - The arrow heads are smoothed.
+    - Its help explains circular references, the units with red borders, and how to break one.
+- **Form designer**
+  - *Hide Non-Visual Components* is disabled on a data module, which always shows its components.
+- **Experts**
+  - AI Assistant: Claude Opus 5.6, now Claude's default model, and Claude Sonnet 5.6 in the list of models, Opus 5.6 for
+    OpenRouter too. Opus 5.6 needs an Anthropic account that keeps data for 30 days; Opus 5.5 stays in the list.
+- **Demos**
+  - ModernDemo
+    - Its icons are in image collections, the image lists made of them in the form designer; the Display page also
+      shows them as disabled images.
+    - The Unicode page's sample texts are right when the demo is built in Delphi 7's IDE too.
+
+### Fixed
+
+- **Experts**
+  - AI Assistant: a chat with Claude Fable 5.2 goes on after the project's instructions, skills or tools changed; the
+    API refused its next message.
+- **RTL/VCL**
+  - `TToolBar` with *Transparent* off paints its *Color* with visual styles, also with *ShowCaptions*.
+  - A control's *Color* of `clWindow` is kept when its form is loaded, not replaced by its parent's.
+  - Image lists scaled for the display keep the faint pixels of their images: soft edges and shadows were cut off.
+
 ## [2.2.5.0]
 
 > **An overview of the units' uses.** A unit's diagram shows its uses in labelled bands joined as a tree, a project's
@@ -2614,7 +2660,8 @@ The first release.
   - Updates in place, keeping the settings.
   - Installs Microsoft's WinHelp viewer for Delphi 7's help.
 
-[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v2.2.5.0...HEAD
+[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v2.2.6.0...HEAD
+[2.2.6.0]: https://github.com/iznoguuud/d7studio/compare/v2.2.5.0...v2.2.6.0
 [2.2.5.0]: https://github.com/iznoguuud/d7studio/compare/v2.2.4.4...v2.2.5.0
 [2.2.4.4]: https://github.com/iznoguuud/d7studio/compare/v2.2.4.3...v2.2.4.4
 [2.2.4.3]: https://github.com/iznoguuud/d7studio/compare/v2.2.4.2...v2.2.4.3

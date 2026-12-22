@@ -26,7 +26,7 @@ interface
 
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, Dialogs, StdCtrls, ComCtrls,
-  ExtCtrls, ToolWin, ImgList, Menus, DemoFacts, DemoGauge, DemoPanel;
+  ExtCtrls, ToolWin, ImgList, Menus, ImageCollection, VirtualImageList, DemoFacts, DemoGauge, DemoPanel;
 
 type
   { The panels of this form whose Tag is 1 are cards: white, with rounded corners and a light grey
@@ -110,8 +110,11 @@ type
     SystemCard: TPanel;
     SystemTitle: TLabel;
     SystemHost: TPanel;
-    SetImages: TImageList;
-    Images: TImageList;
+    Icons: TImageCollection;
+    SmallIcons: TImageCollection;
+    SetImages: TVirtualImageList;
+    Images: TVirtualImageList;
+    DisabledImages: TVirtualImageList;
     OpenDialog: TOpenDialog;
     SaveDialog: TSaveDialog;
     DemoMenu: TPopupMenu;
@@ -221,6 +224,25 @@ const
      Intro: 'The Windows API up to Windows 11: the real version, every monitor, cryptography, the ' +
        'FastMM4 memory manager.'));
 
+  { The Unicode page's texts, as the bytes of their characters in UTF-8. Written so they come through every
+    compiler and IDE: Delphi 7's IDE holds a form's text, and a source file, in one Windows code page and
+    makes question marks of the characters it lacks. }
+  Greeting = 'Hello, ' +
+    #$CE#$9A#$CE#$B1#$CE#$BB#$CE#$B7#$CE#$BC#$CE#$AD#$CF#$81#$CE#$B1', ' +
+    #$D0#$9F#$D1#$80#$D0#$B8#$D0#$B2#$D0#$B5#$D1#$82', ' +
+    #$E4#$BD#$A0#$E5#$A5#$BD' '#$F0#$9F#$8C#$8D;
+  WordList: array[0..9] of string = (
+    'Zebra',
+    #$CE#$A9#$CE#$BC#$CE#$AD#$CE#$B3#$CE#$B1,   // omega
+    'apple',
+    #$D0#$9F#$D1#$80#$D0#$B8#$D0#$B2#$D0#$B5#$D1#$82,   // privet, Russian
+    #$C3#$84'pfel',   // Aepfel, German
+    #$E4#$BD#$A0#$E5#$A5#$BD,   // ni hao, Chinese
+    #$C3#$A9'migr'#$C3#$A9,   // emigre, French
+    'Banana',
+    #$E3#$81#$93#$E3#$82#$93#$E3#$81#$AB#$E3#$81#$A1#$E3#$81#$AF,   // konnichiwa, Japanese
+    #$D0#$B0#$D1#$80#$D0#$B1#$D1#$83#$D0#$B7);   // arbuz, Russian
+
 { ---- the cards ---- }
 
 procedure TPanel.Paint;
@@ -271,10 +293,11 @@ procedure TMainForm.FormCreate(Sender: TObject);
 var
   I: Integer;
 begin
-  { 1. The icons: the tool bar's list gets them as Windows draws them at four sizes; the other list,
-       shown beside it on the Display page, at 16 x 16 only (DemoIcons) }
-  AddIcons(SetImages, [16, 20, 24, 32]);
-  AddIcons(Images, [16]);
+  { 1. The icons, into the two image collections: one gets them as Windows draws them at four sizes,
+       the other at 16 x 16 only (DemoIcons). The image lists fill themselves from the collections:
+       their properties ImageCollection and AutoFill in the form designer say so }
+  AddIcons(Icons, [16, 20, 24, 32]);
+  AddIcons(SmallIcons, [16]);
   { 2. The sidebar, and the list and tree of the Look page, from the table of areas }
   for I := Low(Areas) to High(Areas) do
     AddArea(I);
@@ -294,6 +317,10 @@ begin
   FPanel.Visible := True;
   { 6. A PNG picture with alpha, made in code (the Look page) }
   MakePicture;
+  { 7. The Unicode page's texts }
+  SampleEdit.Text := Greeting;
+  for I := Low(WordList) to High(WordList) do
+    Words.Items.Add(WordList[I]);
   Nav.ItemIndex := 0;
   ShowArea(0);
 end;
@@ -551,7 +578,7 @@ begin
   ShellExecute(Handle, 'open', 'ms-settings:display', nil, nil, SW_SHOWNORMAL);
 end;
 
-{ ---- Display: the two image lists side by side, at their size for this DPI ---- }
+{ ---- Display: the image lists side by side, at their size for this DPI ---- }
 
 procedure TMainForm.IconsBoxPaint(Sender: TObject);
 var
@@ -575,10 +602,12 @@ begin
   C.Font.Color := clGrayText;
   C.Brush.Style := bsClear;
   Y := 0;
-  { Modernized: the first list has the icons drawn for this size; the second only at 16 x 16, so
-    above 100 % it enlarges them (ImgList.AddImageListResolution, DemoIcons) }
+  { Modernized: image lists made of an image collection (ImageCollection, VirtualImageList). The first
+    has the icons drawn for this size; the second only at 16 x 16, so above 100 % it enlarges them;
+    the third shows the first one's collection as disabled images (AutoFillMode, DisabledGrayscale) }
   DrawRow(SetImages, 'Drawn for this size');
   DrawRow(Images, 'Enlarged from 16 px');
+  DrawRow(DisabledImages, 'As disabled images');
 end;
 
 { ---- Unicode ---- }

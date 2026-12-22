@@ -782,7 +782,7 @@ Double-click a message, or press Enter, to go to its line. F1 on a message an ex
 
 @topic diagram_tab
 @title Diagram tab
-@keywords Diagram tab; class diagram; UML, class diagram; diagram, zoom
+@keywords Diagram tab; class diagram; UML, class diagram; diagram, zoom; Linked Classes command
 @see unit_dependencies; code_editor; page_bar_zoom
 @f1 TSdDiagramView
 
@@ -807,7 +807,8 @@ On the page bar, after the zoom bar:
 | Classes | Shows the classes, interfaces and records of the unit. |
 | Units | Shows which units the units use. See [[unit_dependencies]]. |
 | Matrix | Shows which units the units use as a matrix. See [[unit_dependencies]]. |
-| Delphi's Units | In Units and Matrix mode, shows the units of Delphi and its libraries in one box, or hides them. |
+| Linked Classes | In Classes mode, also shows the classes of other units that the unit's classes are linked to. |
+| Delphi's Units | In Units and Matrix mode, shows the units of Delphi and its libraries in one box, or hides them. With Linked Classes, shows or hides Delphi's classes. |
 | Group by Folder | In Units and Matrix mode, groups the units by their folder. |
 | Hide Indirect Lines | In Units mode on a project, hides a line where other lines already join the two units. |
 | Expand All | Opens every box. |
@@ -816,6 +817,16 @@ On the page bar, after the zoom bar:
 | Minimap | Shows a small picture of the whole diagram in its bottom right corner. |
 
 The diagram zooms with the zoom bar, including Zoom to Fit, which shows the whole diagram at the largest zoom that fits the window. The rows of boxes are arranged anew at every zoom, and the mouse pointer is zoomed with the diagram. The same commands are on the diagram's context menu.
+
+# Linked Classes
+
+The diagram shows the classes of the open unit. Choose **Linked Classes** on the tool bar to add the classes of the project's other units that they are linked to:
+
+- Their ancestors and the interfaces they implement, and the classes that descend directly from them. These lines end in a hollow triangle.
+- The types of their fields and properties, such as the components on a form. These lines end in an open arrow head.
+- The classes their code uses, by name or through a unit's variable such as `Form2`. These lines are dashed. A record of another unit is shown only when it is the type of a field or property.
+
+The names of the unit's own classes are in bold. Double-click another class to open its unit. The classes of Delphi and its libraries are one box, **Delphi's classes**, whose rows are their names; **Delphi's Units** on the tool bar hides it. A linked class brings its ancestors with it, but not the classes of its own fields.
 
 # Minimap
 
@@ -858,6 +869,18 @@ On a project file (`.dpr` or `.dpk`), the diagram shows every unit the project r
 # Why Does A Use B?
 
 Choose a unit B after unit A, choose a row of A's uses clause, or choose the matrix's cell in A's row and B's column, then choose Why Does A Use B? on the diagram's context menu. Search Results lists every place where A names something of B - or, when A uses B through other units, the shortest chain of units between them.
+
+# Circular references
+
+Units form a circular reference when following their uses leads back to the first of them: A uses B, B uses C, and C uses A. It is not an error. Delphi compiles it as long as the circle passes through the uses clause of an implementation at least once; a circle through interfaces alone stops the compiler.
+
+A circle can run through many units, so two units with red borders need not use each other directly, and a single use can join many units into one circle. A unit that only uses the units of a circle, or is only used by them, is not part of it.
+
+To break a circular reference:
+
+1. Choose a unit with a red border. The other lines fade, and its red lines lead to the units it shares a circle with.
+2. Choose Why Does A Use B? for one of the red lines, to see what the use is needed for.
+3. When A names nothing of B, remove B from A's uses clause, unless the program needs B's initialization section to run. Otherwise move what A needs of B into a third unit that both use.
 
 @topic history_tab
 @title History tab

@@ -6261,7 +6261,7 @@ var
   T: WideString;
   S: string;
   Images: TCustomImageList;
-  Index, Flags: Integer;
+  Index, Flags, I: Integer;
 begin
   if UIFont = nil then SetupFonts;
   Selected := State and (ODS_SELECTED or ODS_HOTLIGHT) <> 0;
@@ -6320,7 +6320,12 @@ begin
       TR := Rect(R.Left + MenuTextX, R.Top, R.Right - MenuArrowRoom, R.Bottom);
       UIText(DC, S, TR, DT_SINGLELINE or DT_VCENTER or DT_RIGHT or DT_NOPREFIX, Fore);
     end;
-    { a submenu's arrow is Windows' own: it draws one after the item in any case }
+    { a submenu's arrow: a solid triangle, 4 x 7 px, centred in its room, in the text's colour (Windows' own,
+      drawn after the item, is white on a selected one and above the middle: HandleMenuMessage clips it off) }
+    if Item.Count > 0 then
+      for I := 0 to 3 do
+        UIFill(DC, Rect(R.Right - MenuArrowRoom div 2 - 2 + I, (R.Top + R.Bottom) div 2 - 3 + I,
+          R.Right - MenuArrowRoom div 2 - 1 + I, (R.Top + R.Bottom) div 2 + 4 - I), Fore);
   finally
     SelectObject(DC, Old);
   end;
@@ -6395,6 +6400,9 @@ begin
           Item := Find(itemID);
           if Item = nil then Exit;
           DrawMenuItemBuffered(Item, hDC, rcItem, itemState);
+          { Windows draws a submenu's arrow after the item: kept off it (DrawMenuItem draws its own) }
+          if (Item.Count > 0) and not IsMenuBarItem(Item) then
+            ExcludeClipRect(hDC, rcItem.Left, rcItem.Top, rcItem.Right, rcItem.Bottom);
           Message.Result := 1;
           Result := True;
         end;
@@ -6819,7 +6827,7 @@ end;
 { The drop-down arrow of a disabled tool button, greyed as the disabled images are. Windows draws
   the theme's
   disabled arrow (TP_SPLITBUTTONDROPDOWN: #707276, the enabled one #282828), which looked enabled
-  beside images at a quarter of their opacity. Over it the bar's ground again, then the theme's
+  beside images at half their opacity. Over it the bar's ground again, then the theme's
   normal arrow greyed (MakeGreyArrow, made once for the size and the theme), blended over the
   ground pixel by pixel. }
 procedure DrawDisabledDropArrow(Bar: TToolBar; DC: HDC; Command: Integer);
@@ -7269,15 +7277,15 @@ begin
   for I := 0 to Screen.FormCount - 1 do SyncBars(Screen.Forms[I]);
 end;
 
-{ Visual Studio's disabled images: its ImageThemingUtilities.GrayscaleDIBits with its
-  ImageLibrary.DefaultGrayscaleBiasColor #40FFFFFF:
-  the luminance 0.30 R + 0.59 G + 0.11 B in every channel, the alpha a quarter }
+{ Visual Studio's disabled images (its ImageThemingUtilities.GrayscaleDIBits): the luminance 0.30 R + 0.59 G + 0.11 B
+  in every channel; the alpha half (Visual Studio's DefaultGrayscaleBiasColor #40FFFFFF gives a quarter, too faint on
+  the grey icons) }
 function UIGreyPixel(P: Cardinal): Cardinal;
 var
   L: Cardinal;
 begin
   L := (30 * ((P shr 16) and $FF) + 59 * ((P shr 8) and $FF) + 11 * (P and $FF)) * 255 div 25600;
-  Result := ((P shr 24) div 4) shl 24 or L shl 16 or L shl 8 or L;
+  Result := ((P shr 24) div 2) shl 24 or L shl 16 or L shl 8 or L;
 end;
 
 { ---------------------------------------------------------------- a tree's place }

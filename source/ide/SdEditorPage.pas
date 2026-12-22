@@ -113,6 +113,9 @@ type
       a project's file), FileName's node in Focus; nil - none (the default). DiagramOptions: the options of their
       pictures and of every diagram's small picture (the default: Delphi's units, folders, the small picture) }
     function UnitGraph(const FileName: string; out Focus: TUnitNode): TUnitGraph; virtual;
+    { ... its Classes mode with doLinked: the class model of FileName and the units that use it, its members' types in
+      it, InProject the units the uses graph follows (the caller frees it; nil - none, the default) }
+    function ClassLinks(const FileName: string): TCIBrowseModel; virtual;
     function DiagramOptions: TSdDiagramOptions; virtual;
     { what Page's bar holds changed (Editor Options | Navigation bar, another kind of file): the
       bar of the page shown is arranged again }
@@ -1282,10 +1285,16 @@ begin
   Result := nil;
 end;
 
+function TIDEServices.ClassLinks(const FileName: string): TCIBrowseModel;
+begin
+  Result := nil;
+end;
+
 function TIDEServices.DiagramOptions: TSdDiagramOptions;
 begin
   Result := DefaultDiagramOptions;
 end;
+
 procedure TIDEServices.PageBarChanged(Page: TEditorPage);
 begin
 end;
@@ -6518,6 +6527,8 @@ end;
 function TDiagramPageView.Enter: TPageViewEntry;
 var
   Root: TCIStructNode;
+  Model: TCIBrowseModel;
+  Links: TCIBrowseUnit;
   Graph: TUnitGraph;
   Focus: TUnitNode;
   Keep: Boolean;
@@ -6547,10 +6558,15 @@ begin
   begin
     { the classes of the text as it is now - it may have changed since the tab was last shown }
     Root := nil;
+    Model := nil;
+    Links := nil;
     if (IDE <> nil) and (IDE.CodeInsight <> nil) then Root := IDE.CodeInsight.GetStructure(FPage.FFileName, FPage.GetSource);
     try
-      FDiagram.ShowStructure(Root, FPage.UnitName, Keep);
+      if (IDE <> nil) and (doLinked in Options) then Model := IDE.ClassLinks(FPage.FFileName);
+      if Model <> nil then Links := Model.UnitOfFile(FPage.FFileName);
+      FDiagram.ShowStructure(Root, FPage.UnitName, Keep, Links, doForeign in Options);
     finally
+      Model.Free;
       Root.Free;
     end;
   end;

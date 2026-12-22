@@ -171,6 +171,7 @@ type
     function TypeModel(const FileName: string): TCIBrowseModel; override;
     procedure DiagramViewMade(View: TSdDiagramView); override;
     function UnitGraph(const FileName: string; out Focus: TUnitNode): TUnitGraph; override;
+    function ClassLinks(const FileName: string): TCIBrowseModel; override;
     function DiagramOptions: TSdDiagramOptions; override;
     procedure OverrideMenu(Page: TEditorPage; Line: Integer; const ScreenPt: TPoint); override;
     procedure TestMarkMenu(Page: TEditorPage; Line: Integer; const ScreenPt: TPoint); override;
@@ -229,6 +230,7 @@ type
     tbDiagClasses: TToolButton;
     tbDiagUnits: TToolButton;
     tbDiagMatrix: TToolButton;
+    tbDiagLinked: TToolButton;
     tbDiagForeign: TToolButton;
     tbDiagFolders: TToolButton;
     tbDiagIndirect: TToolButton;
@@ -374,6 +376,7 @@ type
     aDiagClasses: TAction;
     aDiagUnits: TAction;
     aDiagMatrix: TAction;
+    aDiagLinked: TAction;
     aDiagForeign: TAction;
     aDiagFolders: TAction;
     aDiagIndirect: TAction;
@@ -590,6 +593,7 @@ type
     pmDiagClasses: TMenuItem;
     pmDiagUnits: TMenuItem;
     pmDiagMatrix: TMenuItem;
+    pmDiagLinked: TMenuItem;
     pmDiagForeign: TMenuItem;
     pmDiagFolders: TMenuItem;
     pmDiagIndirect: TMenuItem;
@@ -1824,6 +1828,7 @@ type
       Captions: TStrings; const Empty: string);
     function ProjectOfFile(const FileName: string): TSdProject;
     function UnitGraph(const FileName: string; out Focus: TUnitNode): TUnitGraph;
+    function ClassLinks(const FileName: string): TCIBrowseModel;
     procedure ShowUnitDependencies;
     procedure DiagramWhyUses;
     procedure ToggleDiagramOption(Option: TSdDiagramOption);
@@ -4008,6 +4013,11 @@ end;
 function TMainServices.UnitGraph(const FileName: string; out Focus: TUnitNode): TUnitGraph;
 begin
   Result := FMain.UnitGraph(FileName, Focus);
+end;
+
+function TMainServices.ClassLinks(const FileName: string): TCIBrowseModel;
+begin
+  Result := FMain.ClassLinks(FileName);
 end;
 
 function TMainServices.DiagramOptions: TSdDiagramOptions;
@@ -8998,8 +9008,8 @@ begin
   aFormatSource.Enabled := (Ed <> nil) and not Ed.ReadOnly and P.CanFormat;
   EditLockControlsCommand.Enabled := D <> nil;
   EditLockControlsCommand.Checked := (D <> nil) and D.Locked;
-  aHideNonVisual.Enabled := D <> nil;
-  aHideNonVisual.Checked := not DesignEnv.ShowNonVisual;
+  aHideNonVisual.Enabled := (D <> nil) and (D.HostKind <> hkDataModule);
+  aHideNonVisual.Checked := aHideNonVisual.Enabled and not DesignEnv.ShowNonVisual;
   SearchFindCommand.Enabled := Ed <> nil;
   SearchReplaceCommand.Enabled := Ed <> nil;
   SearchAgainCommand.Enabled := (Ed <> nil) and (FFind.FindText <> '');
@@ -9027,17 +9037,20 @@ begin
   aDiagClasses.Checked := (Dgm <> nil) and (P.DiagramMode = dmClasses);
   aDiagUnits.Checked := (Dgm <> nil) and (P.DiagramMode = dmUnits);
   aDiagMatrix.Checked := (Dgm <> nil) and (P.DiagramMode = dmMatrix);
-  { the uses' options: Delphi's units in both pictures, the folders where the units' boxes have groups (not
+  { the linked classes in the classes' picture; the uses' options: Delphi's units in both pictures - its classes among
+    the linked ones -, the folders where the units' boxes have groups (not
     in a unit's bands), the lines other lines imply in the layers' lines }
-  aDiagForeign.Enabled := aDiagUnits.Checked or aDiagMatrix.Checked;
+  aDiagLinked.Enabled := aDiagClasses.Checked;
+  aDiagLinked.Checked := doLinked in FDiagramOptions;
+  aDiagWhyUses.Enabled := aDiagUnits.Checked or aDiagMatrix.Checked;
+  aDiagForeign.Enabled := aDiagWhyUses.Enabled or (aDiagLinked.Enabled and aDiagLinked.Checked);
   aDiagForeign.Checked := doForeign in FDiagramOptions;
-  aDiagFolders.Enabled := aDiagForeign.Enabled and (Dgm.DiagramLayout <> dlBands);
+  aDiagFolders.Enabled := aDiagWhyUses.Enabled and (Dgm.DiagramLayout <> dlBands);
   aDiagFolders.Checked := doFolders in FDiagramOptions;
   aDiagIndirect.Enabled := aDiagUnits.Checked and (Dgm.DiagramLayout = dlLayers);
   aDiagIndirect.Checked := doHideIndirect in FDiagramOptions;
   aDiagMinimap.Enabled := Dgm <> nil;
   aDiagMinimap.Checked := doMinimap in FDiagramOptions;
-  aDiagWhyUses.Enabled := aDiagForeign.Enabled;
   { the History tab: its tool bar and menu act on the page shown's }
   aViewHistory.Enabled := (P <> nil) and P.CanHistory;
   aViewHistory.Checked := aViewHistory.Enabled and P.HistoryView;
@@ -10811,6 +10824,49 @@ begin
   end;
 end;
 
+{ the Diagram tab's linked classes: the class model of FileName and of the project's units that use it - only they can
+  declare descendants of its classes -, with the types of its classes' members; InProject: the unit is one the uses
+  graph follows (the project's own code), not Delphi's or a library's }
+function TAppBuilder.ClassLinks(const FileName: string): TCIBrowseModel;
+var
+  Graph: TUnitGraph;
+  Focus, N: TUnitNode;
+  Files: TStringList;
+  U: TCIBrowseUnit;
+  I, K: Integer;
+begin
+  Result := nil;
+  Graph := UnitGraph(FileName, Focus);
+  if Graph = nil then
+    Exit;
+  Files := TStringList.Create;
+  try
+    Files.Add(FileName);
+    for I := 0 to Graph.Count - 1 do
+    begin
+      N := Graph[I];
+      if N.Followed and not N.IsProject then
+        for K := 0 to N.UsesList.Count - 1 do
+          if TUnitUse(N.UsesList[K]).Target = Focus then
+          begin
+            if Files.IndexOf(N.FileName) < 0 then
+              Files.Add(N.FileName);
+            Break;
+          end;
+    end;
+    Result := FCodeInsight.Browse(Files, False, FileName);
+  finally
+    Files.Free;
+  end;
+  for I := 0 to Result.Units.Count - 1 do
+  begin
+    U := TCIBrowseUnit(Result.Units[I]);
+    N := Graph.Find(U.Name);
+    U.InProject := SameText(U.FileName, FileName) or
+      ((N <> nil) and N.Followed and SameText(N.FileName, U.FileName));
+  end;
+end;
+
 { Project | Unit Dependencies: the active project's file, its Diagram tab in Units mode }
 procedure TAppBuilder.ShowUnitDependencies;
 var
@@ -10826,8 +10882,8 @@ begin
   Page.ShowDiagram(True);
 end;
 
-{ a Diagram tab's option, every page's: the diagram shown follows - its small picture at once, its uses' picture
-  drawn again }
+{ a Diagram tab's option, every page's: the diagram shown follows - its small picture at once, the picture the option
+  is of drawn again }
 procedure TAppBuilder.ToggleDiagramOption(Option: TSdDiagramOption);
 begin
   if Option in FDiagramOptions then
@@ -10838,7 +10894,7 @@ begin
     Exit;
   if Option = doMinimap then
     ActivePage.Diagram.Minimap := doMinimap in FDiagramOptions
-  else if ActivePage.DiagramMode <> dmClasses then
+  else if (ActivePage.DiagramMode <> dmClasses) or (Option in [doLinked, doForeign]) then
     ActivePage.ShowDiagram(True, False);
 end;
 
@@ -21964,6 +22020,8 @@ begin
       else
         ActivePage.DiagramMode := dmClasses;
   end
+  else if Sender = aDiagLinked then
+    ToggleDiagramOption(doLinked)
   else if Sender = aDiagForeign then
     ToggleDiagramOption(doForeign)
   else if Sender = aDiagFolders then

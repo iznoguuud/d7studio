@@ -10,8 +10,8 @@
 
 unit SdGdip;
 
-{ The part of GDI+ (gdiplus.dll) the IDE uses: bitmaps read from and written to streams (PNG, SdResImage)
-  and a line of smoothed text on a bitmap's pixels. The DLL is loaded and started on first use
+{ The part of GDI+ (gdiplus.dll) the IDE uses: bitmaps read from and written to streams (PNG, SdResImage),
+  a line of smoothed text on a bitmap's pixels and smoothed arrow heads on a DC. The DLL is loaded and started on first use
   (GdipReady), never from the unit's initialization, and shut down at the end. }
 
 interface
@@ -30,6 +30,10 @@ type
   TGpRect = record
     X, Y, Width, Height: Integer;
   end;
+  TGpPointF = record
+    X, Y: Single;
+  end;
+  TGpPoints = array of TGpPointF;
 
 const
   PixelFormat32bppARGB = $26200A;
@@ -56,6 +60,10 @@ function GdipReady: Boolean;
   against black. False: GDI+ is missing }
 function GdipDrawText(Bits: Pointer; Width, Height: Integer; FontDC: HDC; const S: WideString; Color: TColor;
   const R: TRect): Boolean;
+{ smoothed arrow heads on DC, three of Pts each - a corner, the tip, the other corner - in its coordinates (its
+  origin, no scaling; a whole number is a pixel's middle, as GDI's lines run), in lines Width px wide: a triangle
+  filled with Fill, or open (Fill clNone), the two sides that meet at the tip alone. Nothing is drawn without GDI+ }
+procedure GdipDrawHeads(DC: HDC; const Pts: TGpPoints; Fill, Line: TColor; Width: Integer = 1);
 
 implementation
 
@@ -78,6 +86,8 @@ const
   StringFormatFlagsNoWrap = $1000;
   StringAlignmentCenter = 1;
   StringTrimmingEllipsisCharacter = 3;
+  SmoothingModeAntiAlias = 4;
+  UnitPixel = 2;
 
 var
   GpLib: HMODULE;
@@ -100,6 +110,13 @@ var
   GdipDeleteStringFormat: function(Format: Pointer): Integer; stdcall;
   GdipDrawString: function(Graphics: Pointer; S: PWideChar; Length: Integer; Font: Pointer;
     const Layout: TGpRectF; Format: Pointer; Brush: Pointer): Integer; stdcall;
+  GdipCreateFromHDC: function(DC: HDC; out Graphics: Pointer): Integer; stdcall;
+  GdipSetSmoothingMode: function(Graphics: Pointer; Mode: Integer): Integer; stdcall;
+  GdipCreatePen1: function(Color: Cardinal; Width: Single; AUnit: Integer; out Pen: Pointer): Integer; stdcall;
+  GdipDeletePen: function(Pen: Pointer): Integer; stdcall;
+  GdipFillPolygon: function(Graphics, Brush: Pointer; const Points: TGpPointF; Count, FillMode: Integer): Integer; stdcall;
+  GdipDrawPolygon: function(Graphics, Pen: Pointer; const Points: TGpPointF; Count: Integer): Integer; stdcall;
+  GdipDrawLines: function(Graphics, Pen: Pointer; const Points: TGpPointF; Count: Integer): Integer; stdcall;
 
 function GdipReady: Boolean;
 var
@@ -142,6 +159,13 @@ begin
       @GdipSetStringFormatTrimming := Get('GdipSetStringFormatTrimming');
       @GdipDeleteStringFormat := Get('GdipDeleteStringFormat');
       @GdipDrawString := Get('GdipDrawString');
+      @GdipCreateFromHDC := Get('GdipCreateFromHDC');
+      @GdipSetSmoothingMode := Get('GdipSetSmoothingMode');
+      @GdipCreatePen1 := Get('GdipCreatePen1');
+      @GdipDeletePen := Get('GdipDeletePen');
+      @GdipFillPolygon := Get('GdipFillPolygon');
+      @GdipDrawPolygon := Get('GdipDrawPolygon');
+      @GdipDrawLines := Get('GdipDrawLines');
     end;
     if GpLib <> 0 then
     begin
@@ -195,6 +219,52 @@ begin
     end;
   finally
     GdipDisposeImage(Bmp);
+  end;
+end;
+
+procedure GdipDrawHeads(DC: HDC; const Pts: TGpPoints; Fill, Line: TColor; Width: Integer);
+var
+  G, Brush, Pen: Pointer;
+  Org: TPoint;
+  Dev: TGpPoints;
+  I, Saved: Integer;
+begin
+  if (Length(Pts) < 3) or not GdipReady then Exit;
+  { the points in the DC's pixels and its origin at 0 while GDI+ draws: nothing left of the origin's to apply }
+  Org.X := 0;
+  Org.Y := 0;
+  LPtoDP(DC, Org, 1);
+  SetLength(Dev, Length(Pts));
+  for I := 0 to High(Pts) do
+  begin
+    Dev[I].X := Pts[I].X + Org.X;
+    Dev[I].Y := Pts[I].Y + Org.Y;
+  end;
+  Saved := SaveDC(DC);
+  try
+    SetWindowOrgEx(DC, 0, 0, nil);
+    SetViewportOrgEx(DC, 0, 0, nil);
+    if GdipCreateFromHDC(DC, G) <> 0 then Exit;
+    Brush := nil;
+    Pen := nil;
+    try
+      GdipSetSmoothingMode(G, SmoothingModeAntiAlias);
+      if GdipCreatePen1($FF000000 or RGBOf(Line), Width, UnitPixel, Pen) <> 0 then Exit;
+      if (Fill <> clNone) and (GdipCreateSolidFill($FF000000 or RGBOf(Fill), Brush) <> 0) then Exit;
+      for I := 0 to Length(Dev) div 3 - 1 do
+        if Brush = nil then GdipDrawLines(G, Pen, Dev[3 * I], 3)
+        else
+        begin
+          GdipFillPolygon(G, Brush, Dev[3 * I], 3, 0);
+          GdipDrawPolygon(G, Pen, Dev[3 * I], 3);
+        end;
+    finally
+      if Pen <> nil then GdipDeletePen(Pen);
+      if Brush <> nil then GdipDeleteBrush(Brush);
+      GdipDeleteGraphics(G);
+    end;
+  finally
+    RestoreDC(DC, Saved);
   end;
 end;
 

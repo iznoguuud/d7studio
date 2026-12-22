@@ -70,7 +70,7 @@ The bar at the top of the design view holds, after the zoom buttons, the command
 | Tab Order... | Opens the [[tab_order_dialog]]. |
 | Creation Order... | Sets the order in which the form's non-visual components are created ([[tab_order_dialog]]). |
 | Flip Children | Mirrors the form's controls. The arrow beside it offers All and Selected. |
-| Hide Non-Visual Components | Hides the tiles of the non-visual components on every form. Pressed while they are hidden. |
+| Hide Non-Visual Components | Hides the tiles of the non-visual components on every form. Pressed while they are hidden. Not available on a data module. |
 | Lock Controls | Stops moving and sizing the controls. Pressed while they are locked. |
 | Bring to Front, Send to Back | Change the z-order of the selected controls. |
 | Align..., Size... | Open the [[align_dialog]] and the [[size_dialog]]. |
@@ -115,7 +115,7 @@ The controls move and change size live under the mouse, not as outlines; while y
 
 # Hidden non-visual components
 
-*Hide Non-Visual Components* switches the *Show non-visual components* option of the Designer page of Environment Options for every form. While they are hidden, choose such a component in the Object TreeView or the Object Inspector.
+*Hide Non-Visual Components* switches the *Show non-visual components* option of the Designer page of Environment Options for every form. While they are hidden, choose such a component in the Object TreeView or the Object Inspector. A data module holds nothing else, so it always shows them, and the command is not available while one is designed.
 
 # Paste
 
@@ -1295,7 +1295,7 @@ Use the Designer page of Environment Options to set the form designer's grid, sn
 | Show extended control hints | The hint also gives the control's position, size and tab order. Available only while *Show designer hints* is on. |
 | Show form positioner | Shows the [[form_positioner]] at the lower right of the design view. On by default. |
 | Positioner snap lines | A form dragged in the form positioner snaps to the monitor's edges and centre. Available only while *Show form positioner* is on. On by default. |
-| Show non-visual components | Shows the tiles of the non-visual components on the forms. Hide Non-Visual Components on the designer's page bar switches it. |
+| Show non-visual components | Shows the tiles of the non-visual components on the forms; data modules always show them. Hide Non-Visual Components on the designer's page bar switches it. |
 | New controls: ParentBackground off | A control you add to a form - from the Components view, by a drop, a component editor or an expert - gets its *ParentBackground* property set to False, if it has one. Under themes it then paints its own *Color* instead of its parent's background. Pasted components and forms that are opened keep their value. On by default. |
 | Show palette bar | Shows the palette bar, the bar of a category's components above the form being designed (see [[form_designer]]). *Hide Palette Bar* in the bar's menu turns it off. On by default. |
 | Categories shown as | How the palette bar shows its categories: *Drop-down list* at the left of its buttons, or *Tabs* above them (the default). The bar's menu switches it too. Available only while *Show palette bar* is on. |

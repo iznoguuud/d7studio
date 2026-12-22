@@ -179,8 +179,13 @@ type
     Descendants: TList;           // the classes and interfaces that derive from it
     Interfaces: TList;            // a class: the interfaces it names after its ancestor
     Implementers: TList;          // an interface: the classes that name it
+    TypeSym: TCIBrowseSym;        // a field or property of a class of Browse's TypesOf: the class, interface or record of
+                                  // its type, or of its array's, pointer's or class reference's (nil: none)
+    CodeTypes: TList;             // a class of TypesOf: the classes, interfaces and records its declaration and its methods'
+                                  // code name - by their name, or a variable of a unit of that type (nil: none)
     Dispatch: TCIDispatch;        // a method: how it is bound
     InImpl: Boolean;              // declared in the implementation part
+    DeclFrom, DeclTo: Integer;    // a class, interface or record: its declaration in the text (0-based offsets)
     AncestorDone: Boolean;
     Tag: Integer;                 // free for the view
     constructor Create;
@@ -366,8 +371,10 @@ type
     function GetNavigation(const FileName, Source: string): TCINavigation;
     { the Browser: Files - the project file and its units (the editor's text where it has them);
       AllUnits - also every unit they use, directly or not (else only the homes of their classes'
-      ancestors come along, not Shown). The caller frees the result. }
-    function Browse(Files: TStrings; AllUnits: Boolean): TCIBrowseModel;
+      ancestors come along, not Shown). TypesOf - a file of Files: its classes' fields and properties get their
+      TypeSym, the classes their CodeTypes, and of the units that come along only the types asked for are in the model, not all they declare.
+      The caller frees the result. }
+    function Browse(Files: TStrings; AllUnits: Boolean; const TypesOf: string = ''): TCIBrowseModel;
     { the places in Files that name Sym (of a Browse result) - its declaration too - as
       file#9line#9col#9the line's text, in the order of Files and of their text }
     function FindReferences(Sym: TCIBrowseSym; Files, List: TStrings): Boolean;
@@ -4103,6 +4110,7 @@ begin
   Descendants.Free;
   Interfaces.Free;
   Implementers.Free;
+  CodeTypes.Free;
   inherited Destroy;
 end;
 
@@ -4225,21 +4233,29 @@ type
     FDone: TStringList;           // file names of the units added (Objects: TCIBrowseUnit)
     FClasses: TStringList;        // a class's TTypeDesc (hex) -> its TCIBrowseSym
     FQueue: TList;                // TTypeDesc of the classes whose ancestor is to be linked
+    FTypesOf: string;             // the file whose classes' members get their TypeSym ('': none)
+    FTyped: TList;                // ... those members: a TCIBrowseSym, then its TSymbol
     function SymOfDesc(D: TTypeDesc): TCIBrowseSym;
     function SymOfAncestor(AD: TTypeDesc): TCIBrowseSym;
+    function StructOf(D: TTypeDesc): TTypeDesc;
+    function NewUnit(U: TUnitInfo; InProject, Shown: Boolean): TCIBrowseUnit;
     function AddSym(BU: TCIBrowseUnit; S: TSymbol; Owner: TCIBrowseSym; InImpl: Boolean): TCIBrowseSym;
   public
-    constructor Create(AEng: TCIEngine; AModel: TCIBrowseModel);
+    constructor Create(AEng: TCIEngine; AModel: TCIBrowseModel; const ATypesOf: string);
     destructor Destroy; override;
     function AddUnit(U: TUnitInfo; InProject, Shown: Boolean): TCIBrowseUnit;
+    procedure LinkTypes;
+    procedure LinkCode(const Source: string);
     procedure LinkAncestors;
   end;
 
-constructor TBrowseBuilder.Create(AEng: TCIEngine; AModel: TCIBrowseModel);
+constructor TBrowseBuilder.Create(AEng: TCIEngine; AModel: TCIBrowseModel; const ATypesOf: string);
 begin
   inherited Create;
   Eng := AEng;
   Model := AModel;
+  FTypesOf := ATypesOf;
+  FTyped := TList.Create;
   FDone := TStringList.Create;
   FDone.Sorted := True;
   FClasses := TStringList.Create;
@@ -4250,6 +4266,7 @@ end;
 
 destructor TBrowseBuilder.Destroy;
 begin
+  FTyped.Free;
   FQueue.Free;
   FClasses.Free;
   FDone.Free;
@@ -4285,6 +4302,12 @@ begin
     if sfOverride in S.Flags then Result.Dispatch := cdOverride
     else if S.Flags * [sfVirtual, sfDynamic, sfAbstract] <> [] then Result.Dispatch := cdVirtual;
   D := S.TypeDesc;
+  if (Owner <> nil) and (FTypesOf <> '') and (D <> nil) and (S.Kind in [skField, skProperty]) and
+    SameText(BU.FileName, FTypesOf) then
+  begin
+    FTyped.Add(Result);
+    FTyped.Add(S);
+  end;
   if (S.Kind = skType) and (D <> nil) and (D.Kind in StructKinds) then
   begin
     if D.Members <> nil then
@@ -4293,13 +4316,30 @@ begin
         M := D.Members[I];
         if M.Name <> '' then Result.Members.Add(AddSym(BU, M, Result, InImpl));
       end;
+    FClasses.AddObject(IntToHex(Integer(D), 8), Result);
+    Result.DeclFrom := S.DeclStart;
+    Result.DeclTo := D.EndOfs;
     if D.Kind in [tyClass, tyInterface] then
     begin
       Model.ClassList.Add(Result);
-      FClasses.AddObject(IntToHex(Integer(D), 8), Result);
       if BU.Shown then FQueue.Add(D);
     end;
   end;
+end;
+
+{ a unit with nothing of what it declares yet }
+function TBrowseBuilder.NewUnit(U: TUnitInfo; InProject, Shown: Boolean): TCIBrowseUnit;
+begin
+  Result := TCIBrowseUnit.Create;
+  Result.Name := U.Name;
+  Result.FileName := U.FileName;
+  Result.InProject := InProject;
+  Result.Shown := Shown;
+  Result.Sym.Name := U.Name;
+  Result.Sym.Caption := U.Name;
+  if U.IsProgram then Result.Sym.Decl := 'program ' + U.Name else Result.Sym.Decl := 'unit ' + U.Name;
+  Model.Units.Add(Result);
+  FDone.AddObject(U.FileName, Result);
 end;
 
 { a unit and what it declares: types (no forward declarations), constants, variables, routines
@@ -4315,18 +4355,9 @@ begin
     Result := TCIBrowseUnit(FDone.Objects[I]);
     Exit;
   end;
-  Result := TCIBrowseUnit.Create;
-  Result.Name := U.Name;
-  Result.FileName := U.FileName;
-  Result.InProject := InProject;
-  Result.Shown := Shown;
-  Result.Sym.Name := U.Name;
-  Result.Sym.Caption := U.Name;
-  if U.IsProgram then Result.Sym.Decl := 'program ' + U.Name else Result.Sym.Decl := 'unit ' + U.Name;
+  Result := NewUnit(U, InProject, Shown);
   for I := 0 to U.IntfUses.Count - 1 do Result.UsesList.Add(U.IntfUses[I]);
   for I := 0 to U.ImplUses.Count - 1 do Result.UsesList.Add(U.ImplUses[I]);
-  Model.Units.Add(Result);
-  FDone.AddObject(U.FileName, Result);
   for Pass := 0 to 1 do
   begin
     if Pass = 0 then Tab := U.IntfSyms else Tab := U.ImplSyms;
@@ -4349,15 +4380,69 @@ begin
   end;
 end;
 
-{ the class or interface of type AD: of a unit browsed, else of its unit, which comes along (nil: none - a
-  built-in type) }
+{ the class, interface or record of type AD: of a unit browsed, else of its unit, which comes along - whole, with
+  TypesOf that type of it alone (nil: none - a built-in type) }
 function TBrowseBuilder.SymOfAncestor(AD: TTypeDesc): TCIBrowseSym;
+var
+  BU: TCIBrowseUnit;
+  I: Integer;
 begin
   Result := SymOfDesc(AD);
-  if (Result = nil) and (AD.UnitInfo <> nil) and (AD.UnitInfo <> Eng.Builtin) and (AD.UnitInfo.FileName <> '') then
+  if (Result <> nil) or (AD.UnitInfo = nil) or (AD.UnitInfo = Eng.Builtin) or (AD.UnitInfo.FileName = '') then Exit;
+  if FTypesOf = '' then
   begin
     AddUnit(AD.UnitInfo, False, False);
     Result := SymOfDesc(AD);
+  end
+  else if (AD.Sym <> nil) and (AD.OwnerRoutine = nil) then
+  begin
+    if FDone.Find(AD.UnitInfo.FileName, I) then BU := TCIBrowseUnit(FDone.Objects[I])
+    else BU := NewUnit(AD.UnitInfo, False, False);
+    Result := AddSym(BU, AD.Sym, nil, AD.InImpl);
+    BU.Syms.Add(Result);
+  end;
+end;
+
+{ the class, interface or record a type stands for: its own, an array's or a file's element's, what a pointer or a
+  class reference refers to (nil: none) }
+function TBrowseBuilder.StructOf(D: TTypeDesc): TTypeDesc;
+var
+  Depth: Integer;
+  S: TSymbol;
+begin
+  Result := Eng.ResolveDesc(D);
+  Depth := 0;
+  while (Result <> nil) and not (Result.Kind in StructKinds) do
+  begin
+    Inc(Depth);
+    D := nil;
+    if Depth < 20 then
+      case Result.Kind of
+        tyArray, tyPointer, tyFile: D := Result.Elem;
+        tyClassRef:
+          begin
+            S := Eng.FindQualified(Result.RefName, Result.UnitInfo, Result.InImpl, Result.OwnerRoutine);
+            if (S <> nil) and (S.Kind = skType) then D := S.TypeDesc;
+          end;
+      end;
+    if D = nil then Result := nil else Result := Eng.ResolveDesc(D);
+  end;
+end;
+
+{ the types of the members of TypesOf's classes; their ancestors are linked with the others' (LinkAncestors) }
+procedure TBrowseBuilder.LinkTypes;
+var
+  I: Integer;
+  D: TTypeDesc;
+  T: TCIBrowseSym;
+begin
+  for I := 0 to FTyped.Count div 2 - 1 do
+  begin
+    D := StructOf(TSymbol(FTyped[2 * I + 1]).TypeDesc);
+    if D = nil then Continue;
+    T := SymOfAncestor(D);
+    TCIBrowseSym(FTyped[2 * I]).TypeSym := T;
+    if T <> nil then FQueue.Add(D);
   end;
 end;
 
@@ -4403,6 +4488,104 @@ begin
         A.Implementers.Add(C);
         FQueue.Add(ID);
       end;
+  end;
+end;
+
+{ the CodeTypes of TypesOf's classes: each name in a class's declaration or a method's implementation that - looked up
+  as the unit sees it - is a class, an interface, a record or a variable of one, and is that at its place too (a
+  member or a local variable of the name hides it: resolved there, once per class and type) }
+procedure TBrowseBuilder.LinkCode(const Source: string);
+var
+  Ctx: TCIContext;
+  RT: TRawToks;
+  Seen, Pairs: TStringList;
+  BU: TCIBrowseUnit;
+  I, K: Integer;
+  Name, Pair: string;
+  S: TSymbol;
+  D: TTypeDesc;
+  C, T: TCIBrowseSym;
+  R: TResolved;
+
+  { the class Ofs belongs to: of the method implemented there, else the one declared there }
+  function ClassAt(Ofs: Integer): TCIBrowseSym;
+  var
+    Q: Integer;
+    Rou: TRoutineSym;
+    Cls: string;
+  begin
+    Cls := '';
+    Q := Ctx.U.ImplRoutineBefore(Ofs);
+    if Q >= 0 then
+    begin
+      Rou := TRoutineSym(Ctx.U.ImplRoutines[Q]);
+      if (Ofs < Rou.BodyEnd) or (Ofs < Rou.FullEnd) then
+      begin
+        Result := nil;
+        Cls := Rou.ClassQual;
+        if Cls = '' then Exit;
+      end;
+    end;
+    for Q := 0 to BU.Syms.Count - 1 do
+    begin
+      Result := TCIBrowseSym(BU.Syms[Q]);
+      if not (Result.Kind in [ckClass, ckInterface, ckRecord]) then Continue;
+      if Cls <> '' then
+      begin
+        if SameText(Result.Name, Cls) then Exit;
+      end
+      else if (Result.DeclFrom <= Ofs) and (Ofs < Result.DeclTo) then
+        Exit;
+    end;
+    Result := nil;
+  end;
+
+begin
+  if not FDone.Find(FTypesOf, I) then Exit;
+  BU := TCIBrowseUnit(FDone.Objects[I]);
+  Seen := TStringList.Create;
+  Pairs := TStringList.Create;
+  RT := TRawToks.Create(Source, False);
+  Ctx := TCIContext.CreateShared(Eng, FTypesOf, Source);
+  try
+    Seen.Sorted := True;
+    Pairs.Sorted := True;
+    for K := 0 to RT.N - 1 do
+    begin
+      if RT.T[K].Kind <> tkIdent then Continue;
+      { a member is no name of a unit's, Unit1.TFoo is }
+      Name := RT.Txt(K);
+      if RT.IsSy(K - 1, syDot) then
+        if (K >= 2) and (RT.T[K - 2].Kind = tkIdent) and not RT.IsSy(K - 3, syDot) then Name := RT.Txt(K - 2) + '.' + Name
+        else Continue;
+      if Seen.Find(Name, I) then
+        S := TSymbol(Seen.Objects[I])
+      else
+      begin
+        S := Eng.FindQualified(Name, Ctx.U, True, nil);
+        if (S <> nil) and (not (S.Kind in [skType, skVar]) or (S.TypeDesc = nil) or (StructOf(S.TypeDesc) = nil)) then
+          S := nil;
+        Seen.AddObject(Name, S);
+      end;
+      if S = nil then Continue;
+      C := ClassAt(RT.T[K].Start);
+      if C = nil then Continue;
+      D := StructOf(S.TypeDesc);
+      Pair := IntToHex(Integer(C), 8) + IntToHex(Integer(D), 8);
+      if Pairs.Find(Pair, I) then Continue;
+      if not Ctx.ResolveAt(RT.EndOf(K), R) or (R.Sym <> S) then Continue;
+      Pairs.Add(Pair);
+      T := SymOfAncestor(D);
+      if (T = nil) or (T = C) then Continue;
+      if C.CodeTypes = nil then C.CodeTypes := TList.Create;
+      if C.CodeTypes.IndexOf(T) < 0 then C.CodeTypes.Add(T);
+      FQueue.Add(D);
+    end;
+  finally
+    Ctx.Free;
+    RT.Free;
+    Pairs.Free;
+    Seen.Free;
   end;
 end;
 
@@ -4911,12 +5094,12 @@ begin
   end;
 end;
 
-function TCodeInsight.Browse(Files: TStrings; AllUnits: Boolean): TCIBrowseModel;
+function TCodeInsight.Browse(Files: TStrings; AllUnits: Boolean; const TypesOf: string): TCIBrowseModel;
 var
   B: TBrowseBuilder;
   Loaded: TList;
   I, K: Integer;
-  S: string;
+  S, Text: string;
   U: TUnitInfo;
 
   { a unit used directly or not, once (its marker: this call's Gen) }
@@ -4934,14 +5117,21 @@ begin
   try
     try
       FEng.BeginCall;
-      B := TBrowseBuilder.Create(FEng, Result);
+      B := TBrowseBuilder.Create(FEng, Result, TypesOf);
       Loaded := TList.Create;
       try
         { the project's units whole (their implementation too), as the editor has them - a closed file parsed
           again only when it changed on disk; from here on the engine parses none of them again in this call }
         for I := 0 to Files.Count - 1 do
         begin
-          U := LoadWhole(Files[I], S);
+          if (TypesOf <> '') and SameText(Files[I], TypesOf) then
+          begin
+            { the text its names are looked up in again (LinkCode) }
+            if not SourceFor(TypesOf, Text) then Text := '';
+            U := FEng.LoadCurrent(TypesOf, Text);
+          end
+          else
+            U := LoadWhole(Files[I], S);
           if (U <> nil) and (U.MarkGen <> FEng.Gen) then
           begin
             U.MarkGen := FEng.Gen;
@@ -4962,6 +5152,8 @@ begin
           end;
           Take(FEng.SystemUnit);
         end;
+        B.LinkTypes;
+        if TypesOf <> '' then B.LinkCode(Text);
         B.LinkAncestors;
       finally
         Loaded.Free;

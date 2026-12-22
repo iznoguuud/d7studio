@@ -146,12 +146,40 @@ they open on and again when moved (`WM_DPICHANGED`).
   `ClearImageListResolutions`. At a DPI whose size it has, the list shows those images as drawn;
   at another it scales the next larger set down. Images added, inserted, moved or deleted at run
   time follow in every set. Nothing changes in the DFM: the sets come from code.
+- `ImageCollection`, `VirtualImageList`: `TImageCollection` and `TVirtualImageList`, the same with nothing to
+  write in code ("Images for every size" below).
 - `Themes`, `Menus`: theme parts and popup menus at the DPI of their monitor.
 
 #### Images for every size
 
 An image list keeps the images it was designed with (16 x 16, say) and enlarges them above 100 %,
-which softens them. To show images drawn for 125, 150 and 200 % instead:
+which softens them. Two ways show images drawn for 125, 150 and 200 % instead.
+
+**With components.** On the palette page *Win32*:
+
+1. `TImageCollection` holds the pictures, each at as many sizes as you have. Its editor (a double-click) takes
+   the files of one image together: `save.png`, `save_24.png`, `save-32x32.png` and `save@2x.png` become the
+   sizes of the image *save*. *Import From* takes the images of an image list of the form.
+2. `TVirtualImageList` is the image list: give it the `ImageCollection`, and choose its images in its editor, or
+   set `AutoFill` for all of them. Assign it to `Images` of a tool bar, a menu, a list or a tree as any image list.
+
+`Width` and `Height` are the size at 100 %; the list follows the DPI of its form (`Scaled`). At each scale an image is
+made from its picture of that size, else from the next larger one. An image can be `Disabled` (`DisabledOpacity`,
+`DisabledGrayscale`). In code: `ImageCollection1.Add('save', 'save_24.png')`, `VirtualImageList1.Add('', 'save')`,
+`ImageCollection1.Draw(Canvas, Rect, 'save')`; many changes go between `Images.BeginUpdate` and `EndUpdate`.
+
+The two have the names, the properties and the form data of RAD Studio's components, so a form with them opens in
+both, and a program built with RAD Studio's compilers - D7 Studio's Win64 programs too - uses RAD Studio's own.
+What to know when a form goes back and forth:
+- RAD Studio's controls store the names of their images (`ImageName`), which Delphi 7's controls do not have. A
+  `TVirtualImageList` made here switches that off (`ImageNameAvailable = False`); for one made in RAD Studio set it there.
+- When RAD Studio saves the form, it adds `System.ImageList`, `Vcl.ImgList` and `Vcl.BaseImageCollection` to the
+  uses clause. Take them out before you compile in Delphi 7, which has no unit names with dots.
+- Pictures are kept as PNG files. One of another format (JPEG, BMP, an icon) loads, and is saved as a PNG file.
+- `InterpolationMode` is kept for RAD Studio; here images are always resampled by area averaging.
+- Without the manifest for visual styles image lists have no alpha: soft edges are cut at half opacity.
+
+**With code**, for a `TImageList`:
 
 1. Design the 16 x 16 images in the image list as always (the IDE's image list editor, the DFM).
 2. Draw each larger size as one strip: all the list's images side by side, in the list's order -
@@ -261,7 +289,9 @@ text), runs in the system code page and is treated as a program from before Wind
 - **`ModernManUtf8`** adds UTF-8 as the code page. Delphi 7's IDE and its compiler keep the sources
   in the system code page, so a string literal with characters beyond ASCII comes out wrong in a
   UTF-8 program; the text of forms is converted (`Classes`), and text the program reads or the user
-  types works. Use it when the literals in code are ASCII. D7 Studio compiles such a program's
+  types works. A form open in Delphi 7's IDE holds its text in that code page too: characters it lacks
+  become question marks in the program built there, and in the form file when it is saved. Use it when
+  the literals in code are ASCII; other text can be written as the bytes of its UTF-8 (`#$C3#$A9`). D7 Studio compiles such a program's
   sources in UTF-8.
 - D7 Studio gives a program the same manifest itself, from its project options, and a program needs
   neither unit there. For a project built in both IDEs: D7 Studio puts its manifest into the
@@ -397,7 +427,13 @@ Delphi 7 assumed that the desktop starts at 0,0 and that the primary monitor is 
   while they were resized).
 - `ComCtrls`: `TDateTimePicker.Checked` stayed True when the user cleared its check box (Windows
   Vista and later); a themed `TTabSheet` printed (`WM_PRINTCLIENT`) without its labels, so a
-  transparent control on it showed none of them behind it (QC 68730).
+  transparent control on it showed none of them behind it (QC 68730); with visual styles a
+  `TToolBar` ignored its `Color` - the theme's background, or with `ShowCaptions` the parent's,
+  showed instead. A toolbar with `Transparent = False` now paints its `Color` when it is not
+  `clBtnFace` (a transparent one, the default with visual styles, still shows its parent).
+- `Controls`: a control whose `Color` was `clWindow` with `ParentColor = False` (a toolbar, radio
+  button or group box ...) took its parent's colour when its form was loaded: `clWindow` is the
+  property's default and is not written to the form file.
 - `ActnList`: destroying a `TActionList` that owns an action with free notifications read its
   freed action list (QC 59654).
 - `UxTheme`: `GetThemeBackgroundExtent` was bound to `GetThemeBackgroundContentRect`.

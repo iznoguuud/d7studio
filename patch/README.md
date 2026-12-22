@@ -16,6 +16,8 @@ reverse-engineers Borland's code:
 - From Borland's binaries the build reads only **metadata** that Delphi itself writes for every
   package: the package's description, its list of units and required packages, and its load
   address. It reads the export and import name tables only to check that the result links.
+- One package, `dclstd70.bpl`, is **added to**: design units of this project are appended to it (step 3). Its own
+  code is neither decompiled nor changed.
 - The units that the modernization leaves alone are **linked** from Borland's compiled units in
   Delphi 7's `Lib`, exactly as when any Delphi 7 project uses them.
 - The patch then records, for each modernized file, **how it differs** from the Borland file it
@@ -25,7 +27,7 @@ reverse-engineers Borland's code:
   "No original sources" below).
 
 You don't have to take this on trust: [PATCH-AUDIT.md](PATCH-AUDIT.md) shows how to compare
-Borland's files with the patched ones on your own disk, and reports the audit made that way.
+Borland's files with the patched ones on your own disk.
 
 ## What the patch contains
 
@@ -38,7 +40,7 @@ Borland's files with the patched ones on your own disk, and reports the audit ma
 | `patch.ps1` | Applies the variant whose files the installed Delphi 7 has, and takes the patch back. |
 | `README.md` | This document. |
 | `MODERNIZATION.md` | What the patch installs: the modernized RTL/VCL's features and what a developer should know. D7 Studio's Setup installs it into Delphi 7's `Bin`. |
-| `PATCH-AUDIT.md` | How to check the patch yourself: since it cannot carry Borland's code, you compare Borland's files with the patched ones on your own disk, with an AI agent and a ready-made prompt; then the report of the audit made that way. D7 Studio's Setup installs it into Delphi 7's `Bin`. |
+| `PATCH-AUDIT.md` | How to check the patch yourself: since it cannot carry Borland's code, you compare Borland's files with the patched ones on your own disk, with an AI agent and a ready-made prompt. D7 Studio's Setup installs it into Delphi 7's `Bin`. |
 
 **No file of Borland's is in the patch**, not even in part. A delta holds only what the
 modernized file has that Borland's does not, plus the instructions for putting it together.
@@ -68,6 +70,9 @@ unchanged, travels with it.
   RTL routines to speed up. None of their code is in the patch: each of those fixes and speed-ups is
   written anew against Delphi 7 Update 1's sources. They are credited with thanks in
   `MODERNIZATION.md`.
+- **RAD Studio's names, not its code.** `TImageCollection` and `TVirtualImageList` have the names, properties and
+  form data of RAD Studio's components, so that forms can be shared. Their sources were written from scratch for
+  this project: they contain none of RAD Studio's code.
 
 The same holds for the compiled files. Every modernized package, compiled unit and `.dcp` that
 replaces one of Borland's is a delta from the user's own copy. The patch carries none of Borland's
@@ -81,9 +86,10 @@ keys, registration or licensing, and it is no way to obtain Delphi 7.
 - It works only on top of a Delphi 7 (Update 1) that is already installed. A Delphi 7 whose files
   are not exactly the ones it expects is refused and left unchanged.
 - It changes nothing that Delphi 7's registration or licensing uses: not the IDE (`delphi32.exe`
-  and its packages), the compiler, or any file or registry entry holding Delphi 7's serial number,
+  and its core packages), the compiler, or any file or registry entry holding Delphi 7's serial number,
   key or registration. What it replaces is listed in each variant's `manifest.txt`: the six runtime
-  packages, `borlndmm.dll`, and the RTL/VCL's compiled units and sources.
+  packages, the design package of the standard components (`dclstd70.bpl`, step 3), `borlndmm.dll`, and
+  the RTL/VCL's compiled units and sources.
 - From the registry it only reads where Delphi 7 is installed (`RootDir`). It writes nothing there.
 - Applying it is the user's own act under their Delphi 7 license. The patch gives no rights to
   Delphi 7 itself.
@@ -141,7 +147,7 @@ them. A Delphi package carries two resources that describe it:
 
 Together with the load address in the file header, that is everything a `.dpk` declares. The build
 reads these values from the installation's package in `original\<variant>\Bin` and writes a `.dpk`
-that lists the same units in the same order, and adds some of the new units to the `rtl` package.
+that lists the same units in the same order, and adds some of the new units to the `rtl` and `vcl` packages.
 
 The compiler then builds each package from the units compiled in step 2. The installation's compiled
 units are used for the units that `source\` does not change. Borland's Delphi 7 ships two units of
@@ -156,6 +162,21 @@ Two checks follow:
 - Every other package of the installation (the IDE's `designide70.bpl`, the `dcl*70.bpl` design
   packages and so on) must find every routine it imports from the six packages. For this check the
   build reads the names in the packages' import and export tables. It reads names only, no code.
+
+**The standard components' design package.** `TImageCollection` and `TVirtualImageList` are in `vcl70.bpl`; their
+places on the palette and their editors belong in a design package. They go into `dclstd70.bpl`, which registers
+the standard components, so that nothing more has to be installed. Delphi 7 ships neither the sources nor the
+compiled units of that package, so it cannot be compiled again. Instead:
+
+- the design units (this project's own) are compiled into a package of their own, for the addresses that
+  follow `dclstd70.bpl`'s image;
+- its code and data are appended to `dclstd70.bpl` as sections of their own, its forms as
+  resources, the package's own bitmap of `TImageList` again as the two components' palette icons - with a small
+  badge of this project's on `TImageCollection`'s -, and the units are listed in the package's information, from which Delphi 7 calls their `Register`;
+- the tables Windows' loader reads - imports, exports, relocations - are written again, with the entries of both.
+
+The package's own code stays as it was, and so do all its exports. Like every other file, the result travels only
+as a delta from the user's own copy.
 
 ### 4. Build the DLLs
 

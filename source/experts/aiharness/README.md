@@ -65,7 +65,7 @@ The model backend is abstract (`TAiBackend`). The backends:
 
    | Provider | Default model (of the list) | Base URL | Key | Protocol |
    |---|---|---|---|---|
-   | Claude | `claude-opus-5-5` | `https://api.anthropic.com` | `ANTHROPIC_API_KEY` | Messages API |
+   | Claude | `claude-opus-5-6` | `https://api.anthropic.com` | `ANTHROPIC_API_KEY` | Messages API |
    | OpenAI | `gpt-6.3-astra` | `https://api.openai.com/v1` | `OPENAI_API_KEY` | Responses |
    | OpenRouter | `openai/gpt-6.3-astra` | `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` | Chat Completions |
    | Ollama | `qwen3-coder:30b` | `http://localhost:11434/v1` | none (`OLLAMA_API_KEY` for Ollama's cloud) | Chat Completions |
@@ -144,9 +144,9 @@ The format (`"format": 1`; a list of another format is not read):
   "providers": [
     {
       "id": "Claude",
-      "defaultModel": "claude-opus-5-5",
+      "defaultModel": "claude-opus-5-6",
       "models": [
-        { "id": "claude-opus-5-5", "window": 1000000, "input": 4, "cacheRead": 0.20, "cacheWrite": 5, "output": 20 }
+        { "id": "claude-opus-5-6", "window": 1000000, "input": 4, "cacheRead": 0.20, "cacheWrite": 5, "output": 20 }
       ]
     },
     {
@@ -896,6 +896,11 @@ answer is not added; the next message, or Continue, goes on from the user's last
 
 **The Claude backend** (`POST /v1/messages`, `anthropic-version: 2026-10-21`, streamed) sends:
 - adaptive thinking with the chosen display, and `output_config.effort`;
+- `thinking.block_binding` with `drop_block` (beta `thinking-binding-controls-2026-08-01`) on the models
+  that refuse a request when the system prompt, the tools or an earlier message changed since their
+  reasoning was made (`ClaudeChecksHistory`: Opus 5.6, Sonnet 5.6, Fable 5.2, Mythos 5.2). A chat changes
+  the first two when the project's instruction files, skills or tools do; the API then drops the reasoning
+  from before the change, and the chat goes on;
 - the system prompt with a cache breakpoint, plus the automatic cache breakpoint for the growing
   conversation;
 - the tools with `eager_input_streaming`. The session validates their input itself, and input that
@@ -1123,6 +1128,8 @@ finds Delphi 7's units. Compile `AiIcons.rc` into `AiIcons.res` first. What diff
 - A chat is summarized only by models that can do it, at the prompt size set. A single request
   larger than the window (a huge tool result) still fails; New Chat starts over. A summary keeps
   what its instructions name, not every detail.
+- Claude Opus 5.6 and Fable 5.2 need an Anthropic account that keeps data for 30 days: an account with zero data
+  retention gets an error from them. Choose Claude Opus 5.5 there.
 - The cost shown uses one price per token kind. Claude Haiku 5.5 costs more for prompts over
   100,000 tokens, and OpenAI's models twice as much input and 1.5 times the output for prompts over
   272,000 tokens, so their estimates are low for those. OpenAI's cache writes are priced at the

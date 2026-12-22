@@ -267,7 +267,9 @@ modernized RTL/VCL in full is in [MODERNIZATION.md](MODERNIZATION.md).
 - **A class diagram.** The _Diagram_ tab of every unit, program and package draws its classes,
   interfaces and records as UML boxes with their fields, methods and properties, and lines to their
   ancestors and interfaces. Open and close the boxes, zoom (also to fit the whole diagram; the mouse
-  pointer zooms with it), double-click to go to the code. (Delphi 7's Diagram page shows a module's components instead.)
+  pointer zooms with it), double-click to go to the code. _Linked Classes_ adds the classes of the project's other
+  units they are linked to: ancestors, descendants, the types of fields and properties, and dashed those their code
+  uses. (Delphi 7's Diagram page shows a module's components instead.)
 - **A unit dependency graph.** The Diagram tab's _Units_ mode, and _Project ▸ Unit Dependencies_ for the active
   project, draws which units use which: a line from each unit to the units it uses (dashed through its
   implementation's uses clause), the units of a circular reference and their lines in red, Delphi's units in one box
@@ -508,7 +510,7 @@ Delphi 7 has none of them.
   opened again, and in the project desktop for the next session. Zoomed in, the form stays sharp; over the form the mouse
   pointer is zoomed with it, in and out.
 - **The designer's commands above the form**: _Scale..._, _Tab Order..._, _Creation Order..._, _Flip
-  Children_, _Hide Non-Visual Components_ (the non-visual components' tiles off every form), _Lock Controls_, _Bring to Front_, _Send to Back_, _Align..._, _Size..._, _Align to Grid_ and
+  Children_, _Hide Non-Visual Components_ (the non-visual components' tiles off every form; a data module always shows them), _Lock Controls_, _Bring to Front_, _Send to Back_, _Align..._, _Size..._, _Align to Grid_ and
   the ten alignments - edges, centers, center in window, space equally - on the bar at the top of the
   design view, each enabled when it applies to the selection. Delphi 7 has the
   alignments in a separate floating Alignment Palette and the others in its menus only.

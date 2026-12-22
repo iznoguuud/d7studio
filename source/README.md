@@ -232,7 +232,9 @@ file, describes them in full: every feature, its switches and what to know. In s
   VCL, file names, the clipboard, sorting and formatting.
 - **Per-monitor DPI.** Forms, fonts, controls, image lists, glyphs and theme parts scale to the
   monitor and rescale when moved. An image list can also be given its images drawn at larger
-  sizes - PNG files or bitmaps -, which it shows at the scales they fit.
+  sizes - PNG files or bitmaps -, which it shows at the scales they fit. `TImageCollection` and
+  `TVirtualImageList` do it from the form designer, with RAD Studio's names and form data: such forms
+  open in both.
 - **PNG images.** `TPicture` and `TImage` load `.png` files (`Graphics.TPngImage`) and draw them
   with their transparency, at design time too; form files hold them as RAD Studio does, so such
   forms load in both.

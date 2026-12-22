@@ -410,8 +410,6 @@ object MainForm: TMainForm
           Font.Style = []
           ParentFont = False
           TabOrder = 0
-          Text =
-            'Hello, '#922#945#955#951#956#941#961#945', '#1055#1088#1080#1074#1077#1090', '#20320#22909' '#55356#57101
         end
         object CopyButton: TButton
           Left = 16
@@ -487,17 +485,6 @@ object MainForm: TMainForm
           Font.Name = 'Segoe UI'
           Font.Style = []
           ItemHeight = 20
-          Items.Strings = (
-            'Zebra'
-            #937#956#941#947#945
-            'apple'
-            #1055#1088#1080#1074#1077#1090
-            #196'pfel'
-            #20320#22909
-            #233'migr'#233
-            'Banana'
-            #12371#12435#12395#12385#12399
-            #1072#1088#1073#1091#1079)
           ParentFont = False
           TabOrder = 0
         end
@@ -903,13 +890,41 @@ object MainForm: TMainForm
       end
     end
   end
-  object SetImages: TImageList
+  object Icons: TImageCollection
+    Images = <>
     Left = 920
     Top = 8
   end
-  object Images: TImageList
+  object SmallIcons: TImageCollection
+    Images = <>
     Left = 888
     Top = 8
+  end
+  object SetImages: TVirtualImageList
+    AutoFill = True
+    Images = <>
+    ImageCollection = Icons
+    ImageNameAvailable = False
+    Left = 920
+    Top = 40
+  end
+  object Images: TVirtualImageList
+    AutoFill = True
+    Images = <>
+    ImageCollection = SmallIcons
+    ImageNameAvailable = False
+    Left = 888
+    Top = 40
+  end
+  object DisabledImages: TVirtualImageList
+    AutoFill = True
+    AutoFillMode = afmDisabled
+    DisabledGrayscale = True
+    Images = <>
+    ImageCollection = Icons
+    ImageNameAvailable = False
+    Left = 856
+    Top = 40
   end
   object OpenDialog: TOpenDialog
     Filter = 'All files (*.*)|*.*'

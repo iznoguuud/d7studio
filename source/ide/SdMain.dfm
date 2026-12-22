@@ -258,7 +258,7 @@ object AppBuilder: TAppBuilder
     object DiagramBar: TToolBar
       Left = 144
       Top = 8
-      Width = 238
+      Width = 261
       Height = 22
       Align = alNone
       AutoSize = True
@@ -292,26 +292,32 @@ object AppBuilder: TAppBuilder
         Grouped = True
         Style = tbsCheck
       end
-      object tbDiagForeign: TToolButton
+      object tbDiagLinked: TToolButton
         Left = 69
+        Top = 0
+        Action = aDiagLinked
+        Style = tbsCheck
+      end
+      object tbDiagForeign: TToolButton
+        Left = 92
         Top = 0
         Action = aDiagForeign
         Style = tbsCheck
       end
       object tbDiagFolders: TToolButton
-        Left = 92
+        Left = 115
         Top = 0
         Action = aDiagFolders
         Style = tbsCheck
       end
       object tbDiagIndirect: TToolButton
-        Left = 115
+        Left = 138
         Top = 0
         Action = aDiagIndirect
         Style = tbsCheck
       end
       object tbDiagSep1: TToolButton
-        Left = 138
+        Left = 161
         Top = 0
         Width = 8
         Caption = 'tbDiagSep1'
@@ -319,22 +325,22 @@ object AppBuilder: TAppBuilder
         Style = tbsSeparator
       end
       object tbDiagExpandAll: TToolButton
-        Left = 146
+        Left = 169
         Top = 0
         Action = aDiagExpandAll
       end
       object tbDiagCollapseAll: TToolButton
-        Left = 169
+        Left = 192
         Top = 0
         Action = aDiagCollapseAll
       end
       object tbDiagReset: TToolButton
-        Left = 192
+        Left = 215
         Top = 0
         Action = aDiagReset
       end
       object tbDiagMinimap: TToolButton
-        Left = 215
+        Left = 238
         Top = 0
         Action = aDiagMinimap
         Style = tbsCheck
@@ -14046,10 +14052,22 @@ object AppBuilder: TAppBuilder
       ImageIndex = 204
       OnExecute = ActView
     end
+    object aDiagLinked: TAction
+      Category = 'Diagram'
+      Caption = 'L&inked Classes'
+      Hint = 
+        'Show the classes of other units linked to the unit'#39's: ancesto' +
+        'rs, descendants, the types of fields and properties, the classe' +
+        's the code uses'
+      ImageIndex = 277
+      OnExecute = ActView
+    end
     object aDiagForeign: TAction
       Category = 'Diagram'
       Caption = '&Delphi'#39's Units'
-      Hint = 'Show the units of Delphi and its libraries that the units use'
+      Hint = 
+        'Show the units of Delphi and its libraries that the units use, w' +
+        'ith Linked Classes their classes, in one box'
       ImageIndex = 230
       OnExecute = ActView
     end
@@ -15606,6 +15624,9 @@ object AppBuilder: TAppBuilder
     end
     object pmDiagMatrix: TMenuItem
       Action = aDiagMatrix
+    end
+    object pmDiagLinked: TMenuItem
+      Action = aDiagLinked
     end
     object pmDiagForeign: TMenuItem
       Action = aDiagForeign

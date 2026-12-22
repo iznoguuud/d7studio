@@ -20,10 +20,11 @@ each page a few cards, and the activity at the bottom.
   settings (*Display settings* on the tool bar opens them). The window, its fonts, controls, the
   facts, the ruler and the embedded form follow at once, and *Activity* lists each change. *Float*
   puts the embedded form into a window of its own: move it to another monitor, then *Dock* it again.
-- **Icons at this scale** shows two image lists side by side. The first has its icons as Windows
-  draws them at 16, 20, 24 and 32 pixels (the tool bar and the sidebar use it); the second only at
-  16. At 125 % and 150 % the first row is sharp, the second enlarged and blurred. At 100 % they are
-  the same.
+- **Icons at this scale** shows three image lists (`TVirtualImageList`), made of image collections
+  (`TImageCollection`). The first has its icons as Windows draws them at 16, 20, 24 and 32 pixels (the
+  tool bar and the sidebar use it); the second only at 16. At 125 % and 150 % the first row is sharp,
+  the second enlarged and blurred. At 100 % they are the same. The third shows the first one's
+  collection again, as disabled images in grey.
 - **Unicode.** Type or paste text in any script. *Count* tells its characters, UTF-16 code units and
   bytes; *Use as a file name* makes a file of that name in the temporary folder and finds it again;
   *Sort* orders the words as Windows orders text.
@@ -52,7 +53,7 @@ Start with `DemoMain.pas`: its comments marked "Modernized:" point to each new f
 |---|---|
 | `ModernDemo.dpr` | The program. `ModernManUtf8` first in the uses clause links the manifest that turns the new features on: Windows' current look, per-monitor DPI awareness and UTF-8 as the code page. `MainFormOnTaskbar` gives the program one taskbar button, the main window's. |
 | `DemoMain.pas` / `.dfm` | The main window: the sidebar (an owner-drawn list box), the pages (panels) and their cards, the Look page's menu. The table `Areas` makes the sidebar, the page titles, the Look page's list and tree and the menu's *Go to*. Each page's handlers are short: what they show is the RTL/VCL's own work. |
-| `DemoIcons.pas` | The icons: Windows' stock icons (`ShellAPI.SHGetStockIconInfo`) at each size (`SHDefExtractIcon`), given to an image list with `ImgList.AddImageListResolution`. |
+| `DemoIcons.pas` | The icons: Windows' stock icons (`ShellAPI.SHGetStockIconInfo`) at each size (`SHDefExtractIcon`), put into the form's image collections. The image lists are set up in the form designer (`ImageCollection`, `AutoFill`) and need no code. |
 | `DemoFacts.pas` / `.dfm` | A list of facts: a frame made at run time, which the VCL scales from 96 DPI to its form's DPI. |
 | `DemoPanel.pas` / `.dfm` | The embedded form: put on a panel of another form, a form is scaled from its own DPI to the panel's. |
 | `DemoGauge.pas` | A control that paints itself for every DPI: sizes given for 96 DPI and scaled with `ScaleForDpi`, made again on `CM_DPICHANGED`. |
@@ -63,11 +64,13 @@ The icons are Windows' stock icons, loaded at each size by `DemoIcons.pas`. To a
 
 1. Append a constant after `icoSystem` - `icoSearch = 8;`, say - and widen the `StockIcons` array
    to it.
-2. Append the stock icon's number to `StockIcons` at the same place (`SIID_FIND`, `SIID_FOLDER` ...:
-   the `SIID_` constants of `ShellAPI`).
-3. Use the constant as an `ImageIndex`. `AddIcons` loads the new icon at every size the list takes.
+2. Append its name and the stock icon's number to `StockIcons` at the same place (`SIID_FIND`,
+   `SIID_FOLDER` ...: the `SIID_` constants of `ShellAPI`).
+3. Use the constant as an `ImageIndex`. `AddIcons` loads the new icon at every size.
 
-For icons of your own program, from your own pictures, see "Images for every size" in `MODERNIZATION.md`.
+Icons of your own need no code: double-click a `TImageCollection` in the form designer and add the picture
+files - `save.png`, `save_24.png` and `save@2x.png` become one image. See "Images for every size" in
+`MODERNIZATION.md`.
 
 ## Things to know
 
@@ -79,10 +82,9 @@ For icons of your own program, from your own pictures, see "Images for every siz
 - `OnShow` comes before the VCL scales a form for the monitor it is shown on: a monitor whose scale
   is not the system's scales the form right after it (the log shows it).
 - An image list follows the DPI of the form that owns it (or of a frame on it); one on a data module
-  follows the system DPI, and one with `ShareImages` none. Images drawn for more sizes go to a list
-  as strips, one per size, with as many images as the list in its order
-  (`AddImageListResolution`), or from resources named `NAME_<size>` (`LoadImageListResolutions`;
-  32-bit bitmaps as `RCDATA`, which brcc32 compiles).
+  follows the system DPI, and one with `ShareImages` none. A plain `TImageList` takes images drawn for
+  more sizes too, in code: as strips, one per size, with as many images as the list in its order
+  (`AddImageListResolution`), or from resources named `NAME_<size>` (`LoadImageListResolutions`).
 - A menu with icons needs nothing either: give it `Images` (or an item a `Bitmap`) and Windows
   draws it. A menu with `OwnerDraw`, or an item with `OnDrawItem` / `OnAdvancedDrawItem`, is still
   drawn by its program. `NativeMenuImages` takes effect for a menu when its items are made, or when
@@ -92,8 +94,10 @@ For icons of your own program, from your own pictures, see "Images for every siz
   `Png.Assign(Bitmap)` keep a 32-bit bitmap's alpha.
 - A label on a tool bar gets the slot of a separator, as high as the buttons: give it `AutoSize =
   False`, a width and `Layout = tlCenter`, or its text sits at the top.
-- In UTF-8 mode `Length` counts bytes. Keep text beyond ASCII in the form file (as the Unicode page
-  does) or in resources: Delphi 7 compiles a source file in the system code page.
+- In UTF-8 mode `Length` counts bytes. Delphi 7's IDE holds source files and the forms it has open in one
+  Windows code page: characters that page lacks become question marks in the program it builds, and in the
+  form file when it is saved there. Write such text as the bytes of its UTF-8 (`Greeting` and `WordList` in
+  `DemoMain.pas`) or keep it in resources. D7 Studio's designer and compiler keep every character.
 - A page control whose `Style` is `tsButtons` or `tsFlatButtons` draws no background behind a
   themed check box or button on its pages: they can show what was painted there before. The demo's
   pages are plain panels, shown one at a time.

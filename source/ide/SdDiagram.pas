@@ -22,7 +22,8 @@ unit SdDiagram;
   (font, sizes and gaps scaled, lines 1 px) - the rows wrap at the window's width, so zoomed out a row
   holds more boxes, zoomed in fewer. Three pictures are built on it: the unit's classes, interfaces and
   records (ShowStructure: TCodeInsight.GetStructure's - a line to the ancestor and, dashed, to the
-  interfaces a class implements, ending in a hollow triangle, UML's), the units' uses (ShowUnits:
+  interfaces a class implements, ending in a hollow triangle, UML's -, with the classes of the project's other
+  units linked to them - by their fields' and properties' types too, a line with an open arrow head, and dashed those their code names), the units' uses (ShowUnits:
   SdUnitGraph's - a line to each unit a unit uses, dashed through the implementation's clause, in red
   through a circular reference, ending in an open arrow head; a unit's own in bands around it) and the
   same as a matrix (ShowMatrix). All build their boxes through BeginBoxes ... EndBoxes. A double click or
@@ -49,15 +50,16 @@ type
   { the Diagram tab's pictures: the unit's classes, the units' uses as lines, the units' uses as a matrix }
   TSdDiagramMode = (dmClasses, dmUnits, dmMatrix);
   { the units' pictures' options: Delphi's units shown (in one box), the units in frames by their folder,
-    the lines that other lines already imply hidden, the small picture in the corner (every picture) }
-  TSdDiagramOption = (doForeign, doFolders, doHideIndirect, doMinimap);
+    the lines that other lines already imply hidden, the small picture in the corner (every picture); the classes'
+    picture's: the classes of other units linked to the unit's (doForeign: Delphi's among them, in one box) }
+  TSdDiagramOption = (doForeign, doFolders, doHideIndirect, doMinimap, doLinked);
   TSdDiagramOptions = set of TSdDiagramOption;
 
 const
   DefaultDiagramOptions = [doForeign, doFolders, doMinimap];
   { their keys in the settings ([Layout]) }
   DiagramOptionKeys: array[TSdDiagramOption] of string = ('DiagramDelphiUnits', 'DiagramFolders',
-    'DiagramHideIndirect', 'DiagramMinimap');
+    'DiagramHideIndirect', 'DiagramMinimap', 'DiagramLinkedClasses');
 
 type
 
@@ -73,6 +75,7 @@ type
     FCell, FNumW, FHeadW: Integer;   // dlMatrix: a cell's size, the numbers' width, the rows' heads' width
     FEmptyText: string;       // what an empty diagram says ('': nothing)
     FArrow: TSdDiagramArrow;
+    FNear: Boolean;           // each box as near above those that link to it as it can be (LowerBases)
     FLanes: Boolean;          // lines up and along, round the boxes through lanes (else straight, behind them)
     FMinimap: Boolean;        // the small picture in the corner while the diagram is larger than the window
     FMiniR: TRect;            // ... where it was painted last (client; empty: not shown)
@@ -107,6 +110,7 @@ type
     procedure NumberBoxes;
     procedure Layout;
     procedure Measure;
+    procedure LowerBases(MaxLayer: Integer);
     procedure Arrange;
     procedure FreeIconCache;
     procedure LayoutKeeping(Box: TObject; const At: TPoint; OldZoom: Integer);
@@ -138,7 +142,8 @@ type
     procedure MoveSelection(Delta: Integer);
     procedure MoveColumn(Delta: Integer);
     function ButtonRect(Box: TObject): TRect;
-    function LinkEnd(Base: TObject): Integer;
+    function LinkEnd(Base: TObject; Open: Boolean): Integer;
+    function LinkX(Base: TObject; Open: Boolean): Integer;
     procedure PaintIcon(DC: HDC; Icon: TSdIcon; X, Y: Integer);
     procedure PaintBox(DC: HDC; Box: TObject);
     procedure PaintLinks(DC: HDC; Pass: Integer; const View: TRect);
@@ -186,7 +191,8 @@ type
       drawn over the others, in the selection's colour. ALayout: TSdDiagramLayout; AddGroup makes a group
       (a frame, a band - Below: under the hub -, rows of the matrix) for AddBox's Group, SetHub the box
       the bands are around (the matrix: the row in bold). A Bundle box stands for several things, its
-      members (Delphi's units); a Quiet link is drawn only while one of its boxes is chosen }
+      members (Delphi's units); a Quiet link is drawn only while one of its boxes is chosen; an Open one has
+      the open arrow head whatever Arrow says }
     procedure BeginBoxes(KeepView: Boolean; Arrow: TSdDiagramArrow; Lanes: Boolean; const EmptyText: string;
       ALayout: TSdDiagramLayout = dlLayers);
     function AddGroup(const ACaption: string; Below: Boolean = False): Integer;
@@ -194,11 +200,17 @@ type
       Line, Col: Integer; Marked: Boolean = False; Group: Integer = -1; Bundle: Boolean = False): Integer;
     procedure AddMember(Box: Integer; Compartment: Integer; const ACaption, APlain: string; AIcon: TSdIcon;
       const AFileName: string; Line, Col: Integer);
-    procedure AddLink(Box, Base: Integer; Dashed: Boolean; Marked: Boolean = False; Quiet: Boolean = False);
+    procedure AddLink(Box, Base: Integer; Dashed: Boolean; Marked: Boolean = False; Quiet: Boolean = False;
+      Open: Boolean = False);
     procedure SetHub(Box: Integer);
     procedure EndBoxes;
-    { the unit's classes, interfaces and records (TCodeInsight.GetStructure; the caller keeps it) }
-    procedure ShowStructure(Root: TCIStructNode; const AUnitName: string; KeepView: Boolean);
+    { the unit's classes, interfaces and records (TCodeInsight.GetStructure; the caller keeps it). Links - the unit
+      in a class model with its members' types (TCodeInsight.Browse's TypesOf; the caller keeps it): also the classes
+      of the units with InProject linked to them - their ancestors, further up too, the interfaces they implement,
+      their direct descendants, the types of their fields and properties, dashed those their code names -, and with WithDelphi the other units'
+      classes such members and code name, in one box }
+    procedure ShowStructure(Root: TCIStructNode; const AUnitName: string; KeepView: Boolean;
+      Links: TCIBrowseUnit = nil; WithDelphi: Boolean = False);
     { the units' uses (SdUnitGraph): a project's file (Focus.IsProject) - every unit of the project
       and the units it uses, in layers (doFolders: in frames by folder; doHideIndirect: a line other
       lines imply drawn only for the chosen box); a unit - Focus, the units it uses and those that use
@@ -231,7 +243,7 @@ type
     function CanZoomFit: Boolean;
     procedure ZoomFit;
     { test mode: count|selected|scroll x,y|size w x h|zoom|open boxes; Boxes: one line per box,
-      name|kind|open|left,top,right,bottom (client)|its box's middle x,y|links (~ dashed, ! marked)|member@top,...; }
+      name|kind|open|left,top,right,bottom (client)|its box's middle x,y|links (~ dashed, ! marked, > a member's type, ~> one the code names)|member@top,...; }
     function StateText: string;
     procedure BoxesText(List: TStrings);
     property Zoom: Integer read FZoom;
@@ -244,7 +256,7 @@ type
 implementation
 
 uses
-  Math, CommCtrl, SdCodeExplorer, SdProject, SdHash;
+  Math, CommCtrl, SdCodeExplorer, SdProject, SdHash, SdGdip;
 
 const
   { the sizes at 100 % (S scales them) }
@@ -264,7 +276,7 @@ const
   IconGap = 4;                // between an icon and its text
   CompPad = 3;                // above and below the rows of a compartment
   ArrowLen = 8;               // the arrow head at a base's box
-  ArrowHalf = 5;
+  ArrowHalf = 5;              // ... to either side
   BoxSize = 9;                // the box that opens and closes a box
   DashOn = 4;                 // the dashes of a dashed line (1 px at every zoom)
   DashOff = 3;
@@ -346,6 +358,9 @@ type
     BaseBoxes: TList;         // the boxes it links to, in the order of AddLink
     Dashed, LinkMarked: array of Boolean;   // ... each line's look
     Quiet: array of Boolean;  // ... drawn only while one of its boxes is chosen
+    OpenHead: array of Boolean;   // ... ends in an open arrow head, not a triangle
+    Derived: Boolean;         // a line ends at it in a triangle: the open heads beside that
+    Outside: Boolean;         // a class of another unit: its name not in bold
     Hidden: array of Boolean; // ... other lines join its boxes as well (FHideIndirect): drawn the same way
     Routes: array of TRoute;  // ... the line to each of them
     Group: TDiagramGroup;     // nil none
@@ -680,22 +695,29 @@ begin
   end;
 end;
 
-{ an open arrow head at Tip along the line from From: its two ends Len back towards From and Half out to
-  either side (Pts[1] the tip); False - the line has no length }
-function ArrowAlong(const From, Tip: TPoint; Len, Half: Integer; var Pts: array of TPoint): Boolean;
+{ an arrow head added to Heads (GdipDrawHeads' points), its tip at Tip along the line from From: its two
+  other corners Len back towards From and Half out to either side, all of it Back pixels before Tip; none
+  when the line has no length }
+procedure AddHead(const From, Tip: TPoint; Len, Half, Back: Integer; var Heads: TGpPoints);
 var
   DX, DY, D: Double;
+  N: Integer;
 begin
   DX := From.X - Tip.X;
   DY := From.Y - Tip.Y;
   D := Sqrt(DX * DX + DY * DY);
-  Result := D >= 1;
-  if not Result then Exit;
+  if D < 1 then Exit;
   DX := DX / D;
   DY := DY / D;
-  Pts[0] := Point(Tip.X + Round(DX * Len - DY * Half), Tip.Y + Round(DY * Len + DX * Half));
-  Pts[1] := Tip;
-  Pts[2] := Point(Tip.X + Round(DX * Len + DY * Half), Tip.Y + Round(DY * Len - DX * Half));
+  N := Length(Heads);
+  SetLength(Heads, N + 3);
+  Inc(Len, Back);
+  Heads[N].X := Tip.X + DX * Len - DY * Half;
+  Heads[N].Y := Tip.Y + DY * Len + DX * Half;
+  Heads[N + 1].X := Tip.X + DX * Back;
+  Heads[N + 1].Y := Tip.Y + DY * Back;
+  Heads[N + 2].X := Tip.X + DX * Len + DY * Half;
+  Heads[N + 2].Y := Tip.Y + DY * Len - DX * Half;
 end;
 
 { a class member's compartment: 0 fields, 1 methods, 2 properties }
@@ -1152,6 +1174,7 @@ begin
   FLanes := Lanes;
   FLayout := ALayout;
   FHideIndirect := False;
+  FNear := False;
   FEmptyText := EmptyText;
 end;
 
@@ -1211,7 +1234,7 @@ begin
   M.Col := Col;
 end;
 
-procedure TSdDiagramView.AddLink(Box, Base: Integer; Dashed, Marked, Quiet: Boolean);
+procedure TSdDiagramView.AddLink(Box, Base: Integer; Dashed, Marked, Quiet, Open: Boolean);
 var
   B: TDiagramBox;
   N: Integer;
@@ -1224,6 +1247,9 @@ begin
   SetLength(B.LinkMarked, N);
   SetLength(B.Quiet, N);
   SetLength(B.Hidden, N);
+  SetLength(B.OpenHead, N);
+  B.OpenHead[N - 1] := Open or (FArrow = daArrow);
+  if not B.OpenHead[N - 1] then TDiagramBox(FBoxes[Base]).Derived := True;
   B.Dashed[N - 1] := Dashed;
   B.LinkMarked[N - 1] := Marked;
   B.Quiet[N - 1] := Quiet;
@@ -1338,28 +1364,230 @@ begin
   Invalidate;
 end;
 
+{ ---------------------------------------------------------------- the classes' boxes }
+
+type
+  { what ShowStructure adds to the unit's own boxes with Links (the unit in a class model, TCodeInsight.Browse with
+    TypesOf): the classes of the project's other units linked to them, a box each, and the types of Delphi's units
+    in one box (a bundle of their names) }
+  TClassesBuilder = class
+  public
+    View: TSdDiagramView;
+    Links: TCIBrowseUnit;     // nil: the unit's classes alone
+    Syms: TList;              // each box's class (TCIBrowseSym; nil: not in the model, or a box of a name)
+    constructor Create(AView: TSdDiagramView; ALinks: TCIBrowseUnit);
+    destructor Destroy; override;
+    procedure Note(Box: Integer; Sym: TCIBrowseSym);
+    function SymAt(const Name: string; Line: Integer): TCIBrowseSym;
+    function BoxNamed(const Name: string): Integer;
+    function BoxFor(Sym: TCIBrowseSym): Integer;
+    procedure Link(Box, Base: Integer; Dashed, Holds: Boolean);
+    procedure LinkSubtypes(Sym: TCIBrowseSym);
+    procedure LinkTypes(Count: Integer; WithDelphi: Boolean);
+    procedure LinkAncestors(First: Integer);
+  end;
+
+const
+  EndClassesName = 'Delphi''s classes';
+
+constructor TClassesBuilder.Create(AView: TSdDiagramView; ALinks: TCIBrowseUnit);
+begin
+  inherited Create;
+  View := AView;
+  Links := ALinks;
+  Syms := TList.Create;
+end;
+
+destructor TClassesBuilder.Destroy;
+begin
+  Syms.Free;
+  inherited;
+end;
+
+procedure TClassesBuilder.Note(Box: Integer; Sym: TCIBrowseSym);
+begin
+  while Syms.Count <= Box do Syms.Add(nil);
+  Syms[Box] := Sym;
+end;
+
+{ the unit's class, interface or record declared at Line }
+function TClassesBuilder.SymAt(const Name: string; Line: Integer): TCIBrowseSym;
+var
+  I: Integer;
+begin
+  if Links <> nil then
+    for I := 0 to Links.Syms.Count - 1 do
+    begin
+      Result := TCIBrowseSym(Links.Syms[I]);
+      if (Result.Line = Line) and SameText(Result.Name, Name) then Exit;
+    end;
+  Result := nil;
+end;
+
+function TClassesBuilder.BoxNamed(const Name: string): Integer;
+begin
+  for Result := 0 to View.FBoxes.Count - 1 do
+    if SameText(TDiagramBox(View.FBoxes[Result]).Name, Name) then Exit;
+  Result := -1;
+end;
+
+{ the box of Sym: the one it has, else - a class of the project's other units - one made with its members, its name
+  not in bold; -1: Delphi's }
+function TClassesBuilder.BoxFor(Sym: TCIBrowseSym): Integer;
+var
+  C, K: Integer;
+  M: TCIBrowseSym;
+begin
+  Result := Syms.IndexOf(Sym);
+  if (Result >= 0) or not Sym.UnitInfo.InProject then Exit;
+  Result := View.AddBox(Sym.Name, KindName(Sym.Kind), KindIcon(Sym.Kind), False, Sym.UnitInfo.FileName, Sym.Line, Sym.Col);
+  TDiagramBox(View.FBoxes[Result]).Outside := True;
+  Note(Result, Sym);
+  for C := 0 to 2 do
+    for K := 0 to Sym.Members.Count - 1 do
+    begin
+      M := TCIBrowseSym(Sym.Members[K]);
+      if Compartment(M.Kind) = C then
+        View.AddMember(Result, C, M.Caption, M.Name, KindIcon(M.Kind), Sym.UnitInfo.FileName, M.Line, M.Col);
+    end;
+end;
+
+{ one line between two boxes that way, the first asked for }
+procedure TClassesBuilder.Link(Box, Base: Integer; Dashed, Holds: Boolean);
+begin
+  if TDiagramBox(View.FBoxes[Box]).BaseBoxes.IndexOf(View.FBoxes[Base]) < 0 then
+    View.AddLink(Box, Base, Dashed, False, False, Holds);
+end;
+
+{ the project's classes that derive from Sym, a class of the unit, or - dashed - implement it }
+procedure TClassesBuilder.LinkSubtypes(Sym: TCIBrowseSym);
+var
+  I, Box: Integer;
+begin
+  for I := 0 to Sym.Descendants.Count - 1 do
+  begin
+    Box := BoxFor(TCIBrowseSym(Sym.Descendants[I]));
+    if Box >= 0 then Link(Box, Syms.IndexOf(Sym), False, False);
+  end;
+  for I := 0 to Sym.Implementers.Count - 1 do
+  begin
+    Box := BoxFor(TCIBrowseSym(Sym.Implementers[I]));
+    if Box >= 0 then Link(Box, Syms.IndexOf(Sym), True, False);
+  end;
+end;
+
+{ the types of the fields and properties of the first Count boxes' classes, then those their code names (dashed): the
+  project's a line each, Delphi's classes and interfaces (WithDelphi) in one box }
+procedure TClassesBuilder.LinkTypes(Count: Integer; WithDelphi: Boolean);
+var
+  I, K, Base: Integer;
+  S, T: TCIBrowseSym;
+  Ends: TStringList;
+  UsesEnds, HoldsEnds: array of Boolean;
+
+  { a record of another unit only as a member's type: code reads many that say nothing of how the classes are linked }
+  procedure Take(I: Integer; T: TCIBrowseSym; Holds: Boolean);
+  begin
+    if (T = nil) or (not Holds and (T.Kind = ckRecord) and (T.UnitInfo <> Links)) then Exit;
+    Base := BoxFor(T);
+    if Base >= 0 then
+      Link(I, Base, not Holds, True)
+    else if WithDelphi and (T.Kind in [ckClass, ckInterface]) then
+    begin
+      UsesEnds[I] := True;
+      if Holds then HoldsEnds[I] := True;
+      if Ends.IndexOf(T.Name) < 0 then Ends.AddObject(T.Name, T);
+    end;
+  end;
+
+begin
+  Ends := TStringList.Create;
+  try
+    Ends.Sorted := True;
+    SetLength(UsesEnds, Count);
+    SetLength(HoldsEnds, Count);
+    for I := 0 to Count - 1 do
+    begin
+      S := TCIBrowseSym(Syms[I]);
+      if S = nil then Continue;
+      for K := 0 to S.Members.Count - 1 do Take(I, TCIBrowseSym(S.Members[K]).TypeSym, True);
+      if S.CodeTypes <> nil then
+        for K := 0 to S.CodeTypes.Count - 1 do Take(I, TCIBrowseSym(S.CodeTypes[K]), False);
+    end;
+    if Ends.Count = 0 then Exit;
+    Base := View.AddBox(EndClassesName, 'classes', iiLibrary, False, '', 0, 0, False, -1, True);
+    Note(Base, nil);
+    for K := 0 to Ends.Count - 1 do
+    begin
+      T := TCIBrowseSym(Ends.Objects[K]);
+      View.AddMember(Base, 0, T.Name, T.Name, KindIcon(T.Kind), T.UnitInfo.FileName, T.Line, T.Col);
+    end;
+    for I := 0 to Count - 1 do
+      if UsesEnds[I] then Link(I, Base, not HoldsEnds[I], True);
+  finally
+    Ends.Free;
+  end;
+end;
+
+{ the ancestors of the boxes from First on, as far as they are the project's - or have a box -, and the interfaces
+  they name that have one }
+procedure TClassesBuilder.LinkAncestors(First: Integer);
+var
+  K, Base: Integer;
+  S: TCIBrowseSym;
+begin
+  while First < Syms.Count do
+  begin
+    S := TCIBrowseSym(Syms[First]);
+    if S <> nil then
+    begin
+      if S.Ancestor <> nil then
+      begin
+        Base := BoxFor(S.Ancestor);
+        if Base < 0 then Base := BoxNamed(S.Ancestor.Name);
+        if Base >= 0 then Link(First, Base, False, False);
+      end;
+      for K := 0 to S.Interfaces.Count - 1 do
+      begin
+        Base := Syms.IndexOf(S.Interfaces[K]);
+        if Base >= 0 then Link(First, Base, S.Kind = ckClass, False);
+      end;
+    end;
+    Inc(First);
+  end;
+end;
+
 { the classes, interfaces and records of the structure's categories (Classes, Types ...), each with
   its members by compartment in the order of the source; a line to each base - its ancestor first,
-  then its interfaces (a class's dashed) -, a base declared in another unit a box of its name }
-procedure TSdDiagramView.ShowStructure(Root: TCIStructNode; const AUnitName: string; KeepView: Boolean);
+  then its interfaces (a class's dashed) -, a base declared in another unit a box of its name, with Links
+  the project's with its members; with Links then the classes linked to them (TClassesBuilder) }
+procedure TSdDiagramView.ShowStructure(Root: TCIStructNode; const AUnitName: string; KeepView: Boolean;
+  Links: TCIBrowseUnit; WithDelphi: Boolean);
 var
   Nodes: TList;
   I, J, K, C, Box, Base: Integer;
   N: TCIStructNode;
   Bases: TStringList;
   Name: string;
+  Bld: TClassesBuilder;
+  Sym: TCIBrowseSym;
 
-  function BoxOf(const AName: string): Integer;
+  { the class of the model Sym's heading names Name (its Index-th): nil when the model has none }
+  function BaseSym(const AName: string; Index: Integer): TCIBrowseSym;
   var
     Q: Integer;
+    Short: string;
   begin
-    for Q := 0 to FBoxes.Count - 1 do
-      if SameText(TDiagramBox(FBoxes[Q]).Name, AName) then
-      begin
-        Result := Q;
-        Exit;
-      end;
-    Result := -1;
+    Result := nil;
+    if Sym = nil then Exit;
+    Short := Copy(AName, LastDelimiter('.', AName) + 1, MaxInt);
+    if (Index = 0) and (Sym.Ancestor <> nil) and SameText(Sym.Ancestor.Name, Short) then
+    begin
+      Result := Sym.Ancestor;
+      Exit;
+    end;
+    for Q := 0 to Sym.Interfaces.Count - 1 do
+      if SameText(TCIBrowseSym(Sym.Interfaces[Q]).Name, Short) then Result := TCIBrowseSym(Sym.Interfaces[Q]);
   end;
 
 begin
@@ -1367,6 +1595,7 @@ begin
   if AUnitName <> '' then FEmptyText := 'There are no classes, interfaces or records in ' + AUnitName + '.';
   Nodes := TList.Create;
   Bases := TStringList.Create;
+  Bld := TClassesBuilder.Create(Self, Links);
   try
     if Root <> nil then
       for I := 0 to Root.Count - 1 do
@@ -1377,6 +1606,7 @@ begin
       N := TCIStructNode(Nodes[I]);
       if N.Plain <> '' then Name := N.Plain else Name := N.Caption;
       Box := AddBox(Name, KindName(N.Kind), KindIcon(N.Kind), False, '', N.Line, N.Col);
+      Bld.Note(Box, Bld.SymAt(Name, N.Line));
       for C := 0 to 2 do
         for K := 0 to N.Count - 1 do
           if Compartment(N[K].Kind) = C then
@@ -1388,6 +1618,7 @@ begin
     for I := 0 to Nodes.Count - 1 do
     begin
       N := TCIStructNode(Nodes[I]);
+      Sym := TCIBrowseSym(Bld.Syms[I]);
       Bases.CommaText := N.Ancestors;
       for K := 0 to Bases.Count - 1 do
       begin
@@ -1395,18 +1626,32 @@ begin
         { Unit1.TFoo within Unit1 is TFoo }
         J := LastDelimiter('.', Name);
         if (J > 0) and SameText(Copy(Name, 1, J - 1), AUnitName) then Name := Copy(Name, J + 1, MaxInt);
-        Base := BoxOf(Name);
-        if Base < 0 then Base := AddBox(Name, KindName(ckUnknown), iiUnit, True, '', 0, 0);
+        Base := -1;
+        if BaseSym(Name, K) <> nil then Base := Bld.BoxFor(BaseSym(Name, K));
+        if Base < 0 then Base := Bld.BoxNamed(Name);
+        if Base < 0 then
+        begin
+          Base := AddBox(Name, KindName(ckUnknown), iiUnit, True, '', 0, 0);
+          Bld.Note(Base, nil);
+        end;
         AddLink(I, Base, (K > 0) and (N.Kind = ckClass));
       end;
     end;
+    if Links <> nil then
+    begin
+      FNear := True;
+      for I := 0 to Nodes.Count - 1 do
+        if Bld.Syms[I] <> nil then Bld.LinkSubtypes(TCIBrowseSym(Bld.Syms[I]));
+      Bld.LinkTypes(Nodes.Count, WithDelphi);
+      Bld.LinkAncestors(Nodes.Count);
+    end;
   finally
+    Bld.Free;
     Bases.Free;
     Nodes.Free;
   end;
   EndBoxes;
 end;
-
 { the units shown: a project's - every unit it reaches, a line for each use between them, in layers (in frames
   by folder: doFolders), the lines to Delphi's units drawn for the box chosen -, else Focus and its neighbours in
   bands around it: above, the units it uses (Delphi's, its interface's, its implementation's), below, those that
@@ -1589,6 +1834,35 @@ begin
   Arrange;
 end;
 
+{ each box down to the layer above the first of those that link to it, from the last layer up: a class many layers
+  above the only one that has it as a field would need a long line (a link back in a circle counts for nothing) }
+procedure TSdDiagramView.LowerBases(MaxLayer: Integer);
+var
+  I, K, L: Integer;
+  B, Base: TDiagramBox;
+  Low: array of Integer;
+begin
+  SetLength(Low, FBoxes.Count);
+  for I := 0 to FBoxes.Count - 1 do
+  begin
+    TDiagramBox(FBoxes[I]).Index := I;
+    Low[I] := MaxInt;
+  end;
+  for L := MaxLayer downto 0 do
+    for I := 0 to FBoxes.Count - 1 do
+    begin
+      B := TDiagramBox(FBoxes[I]);
+      if B.Layer <> L then Continue;
+      { those that link to it lie in later layers and are placed: it goes down, never back into this loop's layers }
+      if Low[I] < MaxInt then B.Layer := Max(L, Low[I] - 1);
+      for K := 0 to B.BaseBoxes.Count - 1 do
+      begin
+        Base := TDiagramBox(B.BaseBoxes[K]);
+        if Base.Layer < L then Low[Base.Index] := Min(Low[Base.Index], B.Layer);
+      end;
+    end;
+end;
+
 { the boxes' sizes at the zoom and their layers (a box below all of its bases); a new width of the
   window leaves them as they are (Resize: Arrange alone) }
 procedure TSdDiagramView.Measure;
@@ -1673,6 +1947,7 @@ begin
   end;
   MaxLayer := 0;
   for I := 0 to FBoxes.Count - 1 do MaxLayer := Max(MaxLayer, LayerOf(TDiagramBox(FBoxes[I])));
+  if FNear then LowerBases(MaxLayer);
   { a box with neither ancestors nor descendants here comes after the hierarchy, in rows of its
     own: the hierarchy stays together at the top }
   if MaxLayer > 0 then
@@ -3190,7 +3465,7 @@ begin
     PaintIcon(DC, B.Icon, T.Left, T.Top + (FHeadH - FIcon) div 2);
     T.Left := T.Left + FIcon + S(IconGap);
   end;
-  SelectObject(DC, FBoldFont.Handle);
+  if not B.Outside then SelectObject(DC, FBoldFont.Handle);
   UIText(DC, B.Name, T, DT_SINGLELINE or DT_VCENTER or DT_NOPREFIX or DT_END_ELLIPSIS, Fore);
   SelectObject(DC, FFont.Handle);
   { the compartments }
@@ -3227,14 +3502,21 @@ begin
 end;
 
 { where a line to Base ends: under its triangle, or at its box's bottom under an open arrow head }
-function TSdDiagramView.LinkEnd(Base: TObject): Integer;
+function TSdDiagramView.LinkEnd(Base: TObject; Open: Boolean): Integer;
 begin
   Result := TDiagramBox(Base).R.Bottom;
-  if FArrow = daTriangle then Inc(Result, S(ArrowLen)) else Inc(Result);
+  if not Open then Inc(Result, S(ArrowLen));
 end;
 
-{ the lines from the boxes to their bases with their arrow heads - a hollow triangle (one for every
-  line at a base), or an open arrow head -, in three passes: the plain lines (Pass 0), the marked ones
+{ the x of the lanes' lines up to Base: its middle, an open head's beside the triangle there }
+function TSdDiagramView.LinkX(Base: TObject; Open: Boolean): Integer;
+begin
+  Result := TDiagramBox(Base).Center;
+  if Open and TDiagramBox(Base).Derived then Inc(Result, S(2 * ArrowHalf + 4));
+end;
+
+{ the lines from the boxes to their bases, then their arrow heads over them - a hollow triangle (one for every
+  line at a base), or an open one -, in three passes: the plain lines (Pass 0), the marked ones
   in red (1), the chosen box's in the selection's colour (2) - with straight lines (many of them) the
   others fade to FadePercent of their colour while a box is chosen. A quiet line, one other lines imply
   (FHideIndirect) and one between two groups' frames are drawn only in the chosen box's pass. With lanes a
@@ -3250,9 +3532,8 @@ var
   B, Base: TDiagramBox;
   Line: TColor;
   Pen, DashPen, OldPen: HPEN;
-  Brush, OldBrush: HBRUSH;
   LB: TLogBrush;
-  Pts: array[0..2] of TPoint;
+  Heads, OpenHeads: TGpPoints;
   SP, TP: TPoint;
 
   function PassOf(Box: TDiagramBox; K: Integer): Integer;
@@ -3303,9 +3584,9 @@ begin
   LB.lbColor := ColorToRGB(Line);
   LB.lbHatch := 0;
   DashPen := ExtCreatePen(PS_COSMETIC or PS_USERSTYLE, 1, LB, 2, @DashStyle);
-  Brush := CreateSolidBrush(ColorToRGB(clWindow));
   OldPen := SelectObject(DC, Pen);
-  OldBrush := SelectObject(DC, Brush);
+  Heads := nil;
+  OpenHeads := nil;
   try
     for I := 0 to FOrder.Count - 1 do
     begin
@@ -3316,7 +3597,7 @@ begin
         if PassOf(B, K) <> Pass then Continue;
         Base := TDiagramBox(B.BaseBoxes[K]);
         if not InView(B, Base, K) then Continue;
-        PX := Base.Center;
+        PX := LinkX(Base, B.OpenHead[K]);
         Tip := Base.R.Bottom;
         if Length(B.Routes[K].Pts) > 1 then
         begin
@@ -3325,8 +3606,7 @@ begin
           PathLine(DC, B.Routes[K].Pts, Line, B.Dashed[K]);
           SelectObject(DC, Pen);
           N := High(B.Routes[K].Pts);
-          if not ArrowAlong(B.Routes[K].Pts[N - 1], B.Routes[K].Pts[N], S(ArrowLen), S(ArrowHalf), Pts) then
-            Continue;
+          AddHead(B.Routes[K].Pts[N - 1], B.Routes[K].Pts[N], S(ArrowLen), S(ArrowHalf), 0, OpenHeads);
         end
         else if FLanes then
         begin
@@ -3338,17 +3618,18 @@ begin
               EdgeLine(DC, False, Bus, CX, Lane, Line, B.Dashed[K]);
               EdgeLine(DC, True, Lane, Below, Bus, Line, B.Dashed[K]);
               EdgeLine(DC, False, Below, Lane, PX, Line, B.Dashed[K]);
-              EdgeLine(DC, True, PX, LinkEnd(Base), Below, Line, B.Dashed[K]);
+              EdgeLine(DC, True, PX, LinkEnd(Base, B.OpenHead[K]), Below, Line, B.Dashed[K]);
             end
             else
             begin
               EdgeLine(DC, False, Bus, CX, PX, Line, B.Dashed[K]);
-              EdgeLine(DC, True, PX, LinkEnd(Base), Bus, Line, B.Dashed[K]);
+              EdgeLine(DC, True, PX, LinkEnd(Base, B.OpenHead[K]), Bus, Line, B.Dashed[K]);
             end;
           end;
-          Pts[0] := Point(PX - S(ArrowHalf), Tip + S(ArrowLen));
-          Pts[1] := Point(PX, Tip);
-          Pts[2] := Point(PX + S(ArrowHalf), Tip + S(ArrowLen));
+          SP := Point(PX, Tip + S(ArrowLen));
+          TP := Point(PX, Tip);
+          if B.OpenHead[K] then AddHead(SP, TP, S(ArrowLen), S(ArrowHalf), 0, OpenHeads)
+          else AddHead(SP, TP, S(ArrowLen), S(ArrowHalf), 0, Heads);
         end
         else
         begin
@@ -3358,15 +3639,14 @@ begin
           MoveToEx(DC, SP.X, SP.Y, nil);
           LineTo(DC, TP.X, TP.Y);
           SelectObject(DC, Pen);
-          if not ArrowAlong(SP, TP, S(ArrowLen), S(ArrowHalf), Pts) then Continue;
+          AddHead(SP, TP, S(ArrowLen), S(ArrowHalf), 0, OpenHeads);
         end;
-        if FArrow = daTriangle then Polygon(DC, Pts, 3) else Polyline(DC, Pts, 3);
       end;
     end;
+    GdipDrawHeads(DC, Heads, clWindow, Line);
+    GdipDrawHeads(DC, OpenHeads, clNone, Line);
   finally
-    SelectObject(DC, OldBrush);
     SelectObject(DC, OldPen);
-    DeleteObject(Brush);
     DeleteObject(DashPen);
     DeleteObject(Pen);
   end;
@@ -3421,13 +3701,13 @@ procedure TSdDiagramView.PaintGroupLinks(DC: HDC; const View: TRect);
 const
   DashStyle: array[0..1] of DWORD = (DashOn, DashOff);
 var
-  I, W: Integer;
+  I, W, HW: Integer;
   L: TDiagramGroupLink;
   Line: TColor;
   Pen, OldPen: HPEN;
   LB: TLogBrush;
   SP, TP: TPoint;
-  Pts: array[0..2] of TPoint;
+  Heads: TGpPoints;
   R, Bounds: TRect;
   Text: string;
 begin
@@ -3451,22 +3731,20 @@ begin
       Pen := ExtCreatePen(PS_GEOMETRIC or PS_USERSTYLE or PS_ENDCAP_FLAT, W, LB, 2, @DashStyle)
     else
       Pen := ExtCreatePen(PS_GEOMETRIC or PS_SOLID or PS_ENDCAP_FLAT, W, LB, 0, nil);
+    { a wide line's head: its sides 2 px wide at most, so that those side by side stay apart, and back by what their
+      join stands out at the tip: it would lie over the frame's edge }
+    HW := Min(W, 2);
+    Heads := nil;
+    AddHead(SP, TP, S(ArrowLen), S(ArrowHalf) + W div 3, HW - 1, Heads);
     OldPen := SelectObject(DC, Pen);
     try
       MoveToEx(DC, SP.X, SP.Y, nil);
       LineTo(DC, TP.X, TP.Y);
-      if ArrowAlong(SP, TP, S(ArrowLen) + W, S(ArrowHalf) + W, Pts) then
-      begin
-        SelectObject(DC, OldPen);
-        DeleteObject(Pen);
-        Pen := ExtCreatePen(PS_GEOMETRIC or PS_SOLID or PS_ENDCAP_FLAT or PS_JOIN_MITER, W, LB, 0, nil);
-        SelectObject(DC, Pen);
-        Polyline(DC, Pts, 3);
-      end;
     finally
       SelectObject(DC, OldPen);
       DeleteObject(Pen);
     end;
+    GdipDrawHeads(DC, Heads, clNone, Line, HW);
     { the count in a small box in the middle }
     Text := IntToStr(L.Count);
     W := UITextWidth(DC, Text) + 2 * S(3);
@@ -3800,6 +4078,7 @@ begin
       if Bases <> '' then Bases := Bases + ',';
       if B.Dashed[J] then Bases := Bases + '~';
       if B.LinkMarked[J] then Bases := Bases + '!';
+      if B.OpenHead[J] and (FArrow = daTriangle) then Bases := Bases + '>';
       Bases := Bases + TDiagramBox(B.BaseBoxes[J]).Name;
     end;
     Members := '';
