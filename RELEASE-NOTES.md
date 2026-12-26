@@ -11,6 +11,10 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [2.2.7.1]
+
+Service release.
+
 ## [2.2.7.0]
 
 > **Old projects, no new problems.** *Project | Inspect Project* runs the code inspections over a whole project.
@@ -2684,7 +2688,8 @@ The first release.
   - Updates in place, keeping the settings.
   - Installs Microsoft's WinHelp viewer for Delphi 7's help.
 
-[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v2.2.7.0...HEAD
+[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v2.2.7.1...HEAD
+[2.2.7.1]: https://github.com/iznoguuud/d7studio/compare/v2.2.7.0...v2.2.7.1
 [2.2.7.0]: https://github.com/iznoguuud/d7studio/compare/v2.2.6.0...v2.2.7.0
 [2.2.6.0]: https://github.com/iznoguuud/d7studio/compare/v2.2.5.0...v2.2.6.0
 [2.2.5.0]: https://github.com/iznoguuud/d7studio/compare/v2.2.4.4...v2.2.5.0
