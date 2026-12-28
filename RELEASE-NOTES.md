@@ -11,6 +11,14 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [2.3.2.0]
+
+### Fixed
+
+- **IDE**
+  - Compiling an installed package could end D7 Studio when the package registers window classes of its own and leaves
+    them registered: they now go with the package as it is unloaded.
+
 ## [2.3.1.0]
 
 ### Changed
@@ -2740,7 +2748,8 @@ The first release.
   - Updates in place, keeping the settings.
   - Installs Microsoft's WinHelp viewer for Delphi 7's help.
 
-[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v2.3.1.0...HEAD
+[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v2.3.2.0...HEAD
+[2.3.2.0]: https://github.com/iznoguuud/d7studio/compare/v2.3.1.0...v2.3.2.0
 [2.3.1.0]: https://github.com/iznoguuud/d7studio/compare/v2.3.0.0...v2.3.1.0
 [2.3.0.0]: https://github.com/iznoguuud/d7studio/compare/v2.2.7.1...v2.3.0.0
 [2.2.7.1]: https://github.com/iznoguuud/d7studio/compare/v2.2.7.0...v2.2.7.1
