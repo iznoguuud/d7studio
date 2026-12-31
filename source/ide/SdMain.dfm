@@ -233,6 +233,7 @@ object AppBuilder: TAppBuilder
       Width = 240
       Height = 92
       ItemHeight = 15
+      MultiSelect = True
       PopupMenu = MsgPopup
       TabOrder = 1
       OnDblClick = MessagesDblClick
@@ -526,6 +527,7 @@ object AppBuilder: TAppBuilder
       Width = 240
       Height = 92
       ItemHeight = 15
+      MultiSelect = True
       PopupMenu = MsgPopup
       TabOrder = 14
       Visible = False
@@ -14759,6 +14761,25 @@ object AppBuilder: TAppBuilder
       Hint = 'Go to the line of the message in the editor'
       OnExecute = ActViewMenu
     end
+    object aMsgCopyLine: TAction
+      Category = 'Messages'
+      Caption = 'Copy Cu&rrent Line'
+      Hint = 'Copy the current line'
+      OnExecute = ActViewMenu
+    end
+    object aMsgCopySelected: TAction
+      Category = 'Messages'
+      Caption = 'Copy Selected L&ines'#9'Ctrl+C'
+      Hint = 'Copy the selected lines'
+      ImageIndex = 10
+      OnExecute = ActViewMenu
+    end
+    object aMsgCopyAll: TAction
+      Category = 'Messages'
+      Caption = 'C&opy All Messages'
+      Hint = 'Copy every line of this view'
+      OnExecute = ActViewMenu
+    end
     object aMsgClear: TAction
       Category = 'Messages'
       Caption = 'C&lear Messages'
@@ -17558,6 +17579,18 @@ object AppBuilder: TAppBuilder
       ImageIndex = 273
     end
     object pmMsg3: TMenuItem
+      Caption = '-'
+    end
+    object pmMsgCopyLine: TMenuItem
+      Action = aMsgCopyLine
+    end
+    object pmMsgCopySelected: TMenuItem
+      Action = aMsgCopySelected
+    end
+    object pmMsgCopyAll: TMenuItem
+      Action = aMsgCopyAll
+    end
+    object pmMsg12: TMenuItem
       Caption = '-'
     end
     object pmMsg4: TMenuItem
