@@ -11,6 +11,23 @@ installing in [README.md](source/README.md).
 
 ## [Unreleased]
 
+## [2.3.6.0]
+
+### Fixed
+
+- **Form designer**
+  - Form positioner: a monitor at another scale was drawn too small, and a form could not be placed right on it; the
+    monitors and the form now have the sizes the program sees, by the project's DPI awareness.
+- **RTL/VCL**
+  - Forms on a monitor of another scale than the primary one's:
+    - A form placed there by its form file or by code opened too small, or too large when it opened on the primary one
+      instead; an inherited form moved there by its own form file was far too large.
+    - A program started maximized, or a form set to maximized before it is shown, opened there at its normal size.
+    - Sizes that *OnCreate* sets were off by the thicker window frame, and controls anchored in a panel lost their place when
+      it also moved the form there.
+  - Icons of windows: blurred in the caption on scaled monitors; now drawn from the icon's image of the right size, also for
+    Alt+Tab and the taskbar.
+
 ## [2.3.5.1]
 
 ### Added
@@ -2792,7 +2809,8 @@ The first release.
   - Updates in place, keeping the settings.
   - Installs Microsoft's WinHelp viewer for Delphi 7's help.
 
-[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v2.3.5.1...HEAD
+[Unreleased]: https://github.com/iznoguuud/d7studio/compare/v2.3.6.0...HEAD
+[2.3.6.0]: https://github.com/iznoguuud/d7studio/compare/v2.3.5.1...v2.3.6.0
 [2.3.5.1]: https://github.com/iznoguuud/d7studio/compare/v2.3.5.0...v2.3.5.1
 [2.3.5.0]: https://github.com/iznoguuud/d7studio/compare/v2.3.4.0...v2.3.5.0
 [2.3.4.0]: https://github.com/iznoguuud/d7studio/compare/v2.3.3.0...v2.3.4.0

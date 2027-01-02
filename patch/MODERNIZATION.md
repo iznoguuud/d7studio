@@ -113,6 +113,14 @@ they open on and again when moved (`WM_DPICHANGED`).
   components (`RegisterDpiScaleHook`, `GetControlDpi`, `ScaleForDpi`, `ScaleDpiValue`,
   `ScaleDpiRect`, `CM_DPICHANGED`, `NotifyDpiChanged`); `GetSystemMetricForControl` gives a system
   metric - a scroll bar's width, a border - at the DPI of a control's form, as Windows sizes them.
+- A form whose form file puts it on a monitor of another scale opens there with its designed client
+  area, scaled, in that monitor's frame; so does a form made in code. Until a form is shown, its
+  `Width`, `Height` and client size are those of its design DPI on every monitor: `OnCreate` may set
+  them, move the form or maximize it in any order.
+- A form's window has its icon in the sizes of its monitor - the caption's, and the large one of
+  Alt+Tab and the taskbar -, made from the icon's own image of that size, and gets new ones when it
+  moves to another scale. Give the program's icon (and `Form.Icon`) images of 16 to 256 pixels.
+  `Graphics.CreateIconOfSize` makes an icon of any size from a `TIcon`, PNG images included.
 - Embedded forms follow their host: a form put on a panel of another form at run time (a docked
   window, a wizard's page) is scaled from its own DPI to the host's, and again when it moves to a
   host on a monitor with another scale.
@@ -421,6 +429,13 @@ Delphi 7 assumed that the desktop starts at 0,0 and that the primary monitor is 
   stayed in place when maximized and moved off the form when restored); with `ClientWidth` /
   `ClientHeight` in the form file the restored size was wrong. Such a form now restores to the size
   and the place (`Position`) the same form has when it opens normal, at the monitor's DPI too.
+- `Forms`: a form with `Width` / `Height` in its form file opened too small on a monitor of another
+  scale than the primary one's (at 300 % by 60 x 192 pixels), one with `ClientWidth` / `ClientHeight`
+  too large when it was designed there and opened on the primary; an inherited form that its own form
+  file moves to such a monitor was scaled twice; a form that was to open maximized there - a program
+  started maximized, `WindowState` set in `OnCreate` - opened at its normal size.
+- `Forms`: a window got one icon, 16 or 32 pixels at 100 %, which Windows enlarged for the caption on
+  a scaled monitor and, for a form with an `Icon` of its own, for Alt+Tab everywhere.
 - `Forms`: a program without `Application.Run` - a DLL - that showed hints could freeze when the
   hint was cancelled (QC 7393); an MDI child's active control could stay without the focus when
   the child was activated again (QC 35001).

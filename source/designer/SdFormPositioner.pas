@@ -22,12 +22,16 @@ unit SdFormPositioner;
   on it. Collapsed, the view is a small monitor glyph, nothing around it; a click on it opens the
   view, with a status line, until the pointer leaves it. The view has the proportions of the
   monitors' bounding box, so the margins are the same all round; a form on no monitor is shown
-  dashed where a drag would put it. }
+  dashed where a drag would put it.
+
+  The monitors are those the designed program sees (DpiContext): Windows gives a program that does
+  not follow a monitor's DPI another size of it - at the place it really has -, and this one is such
+  a program. The form is as large as it opens on each monitor: its designed size at that DPI. }
 
 interface
 
 uses
-  Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, SdUI;
+  Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, ShellScaling, SdUI;
 
 type
   TPositionerMoveEvent = procedure(Sender: TObject; ALeft, ATop: Integer; APosition: TPosition) of object;
@@ -36,17 +40,20 @@ type
   TPositionerMonitor = record
     Bounds, Work: TRect;              // screen coordinates: the monitor, its work area (poDefault)
     Number: Integer;                  // Windows' display number (\\.\DISPLAYn; 0: none)
+    Dpi: Integer;                     // the DPI the program's forms have there
     Primary: Boolean;
   end;
 
   TFormPositioner = class(TSdControl)
   private
-    FLeft, FTop, FFormWidth, FFormHeight: Integer;    // the form's values
+    FLeft, FTop, FFormWidth, FFormHeight: Integer;    // the form's values (the size as designed, at 96 DPI)
     FPosition: TPosition;
     FFormColor: TColor;
     FFormRect: TRect;                 // where the form opens at run time (screen coordinates) ...
     FOffScreen: Boolean;              // ... on no monitor: ...
     FShown: TRect;                    // ... the miniature stands at the nearest place it may go
+    FShownOn: Integer;                // the monitor it stands on
+    FDpiContext: DPI_AWARENESS_CONTEXT;
     FMonitors: array of TPositionerMonitor;
     FSignature: string;               // the monitors as they were read last
     FArea: TRect;                     // the monitors' bounding box (screen coordinates) ...
@@ -56,7 +63,7 @@ type
     FWasExpanded: Boolean;            // the view was large at the last press (a double click's first)
     FPressed, FDragging: Boolean;     // a press on the form's miniature, and the drag it became ...
     FPressAt: TPoint;                 // ... where the press was (client coordinates)
-    FGrab: TPoint;                    // ... the pointer's screen point less the form's top left then
+    FGrab: TPoint;                    // ... the pointer's screen point less the form's top left then, at 96 DPI
     FDragRect: TRect;                 // ... the form's place while it is dragged (screen coordinates)
     FTarget: Integer;                 // ... the monitor it lies on
     FSnapX, FSnapY: Boolean;          // ... centred on that monitor, across / down
@@ -70,6 +77,9 @@ type
     function MonitorNear(const P: TPoint): Integer;
     function MonitorOf(const R: TRect): Integer;
     function KeepOn(const R: TRect; M: Integer): TRect;
+    function PlacedOn(ALeft, ATop, M: Integer): TRect;
+    function CentredIn(const A: TRect; M: Integer): TRect;
+    function CurrentMonitor: Integer;
     procedure UpdateBounds;
     function StatusHeight: Integer;
     function ViewX(X: Integer): Integer;
@@ -115,6 +125,8 @@ type
     { a dragged form snaps to the monitor's edges and centre lines (the centre lines then show
       dotted); off, it follows the pointer, still whole on the monitor }
     property Snap: Boolean read FSnap write FSnap;
+    { the DPI awareness of the program the form belongs to; taken at the next SetForm }
+    property DpiContext: DPI_AWARENESS_CONTEXT read FDpiContext write FDpiContext;
     property OnMoved: TPositionerMoveEvent read FOnMoved write FOnMoved;
   end;
 
@@ -149,6 +161,7 @@ var
   P: TFormPositioner;
   Info: TMonitorInfoDevice;
   N, I: Integer;
+  DpiX, DpiY: UINT;
   Dev: string;
 begin
   P := TFormPositioner(Data);
@@ -161,6 +174,10 @@ begin
     P.FMonitors[N].Bounds := Info.rcMonitor;
     P.FMonitors[N].Work := Info.rcWork;
     P.FMonitors[N].Primary := Info.dwFlags and MONITORINFOF_PRIMARY <> 0;
+    { the monitor's, the system's or 96: by the awareness the thread has now (ReadMonitors) }
+    if Failed(GetDpiForMonitor(Monitor, MDT_EFFECTIVE_DPI, DpiX, DpiY)) or (DpiY = 0) then
+      DpiY := USER_DEFAULT_SCREEN_DPI;
+    P.FMonitors[N].Dpi := DpiY;
     { \\.\DISPLAY2 -> 2: the number of Windows' display settings }
     I := 0;
     while (I < CCHDEVICENAME) and (Info.szDevice[I] <> #0) do Inc(I);
@@ -183,17 +200,25 @@ begin
   FArea := Rect(0, 0, 1, 1);
   FTarget := -1;
   FSnap := True;
+  FDpiContext := DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2;
   UIOnPressCancel(Self, PressCancelled);
 end;
 
-{ the monitors and their bounding box; True when they changed }
+{ the monitors and their bounding box, as a program of the awareness DpiContext gets them from
+  Windows; True when they changed }
 function TFormPositioner.ReadMonitors: Boolean;
 var
   I: Integer;
   Sig: string;
+  Context: DPI_AWARENESS_CONTEXT;
 begin
   SetLength(FMonitors, 0);
-  EnumDisplayMonitors(0, nil, @EnumMonitor, LPARAM(Self));
+  Context := SetThreadDpiAwarenessContext(FDpiContext);
+  try
+    EnumDisplayMonitors(0, nil, @EnumMonitor, LPARAM(Self));
+  finally
+    if Context <> 0 then SetThreadDpiAwarenessContext(Context);
+  end;
   if Length(FMonitors) = 0 then
   begin
     { no monitor reported: the primary screen }
@@ -201,6 +226,7 @@ begin
     FMonitors[0].Bounds := Rect(0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
     SystemParametersInfo(SPI_GETWORKAREA, 0, @FMonitors[0].Work, 0);
     FMonitors[0].Number := 1;
+    FMonitors[0].Dpi := USER_DEFAULT_SCREEN_DPI;
     FMonitors[0].Primary := True;
   end;
   FArea := FMonitors[0].Bounds;
@@ -209,7 +235,7 @@ begin
   begin
     UnionRect(FArea, FArea, FMonitors[I].Bounds);
     Sig := Sig + RectText(FMonitors[I].Bounds) + '/' + RectText(FMonitors[I].Work) + '/' +
-      IntToStr(FMonitors[I].Number) + IntToStr(Ord(FMonitors[I].Primary)) + ';';
+      Format('%d/%d/%d;', [FMonitors[I].Number, FMonitors[I].Dpi, Ord(FMonitors[I].Primary)]);
   end;
   if FArea.Right <= FArea.Left then FArea.Right := FArea.Left + 1;
   if FArea.Bottom <= FArea.Top then FArea.Bottom := FArea.Top + 1;
@@ -264,14 +290,35 @@ begin
   Result := Rect(L, T, L + W, T + H);
 end;
 
+{ the form at ALeft, ATop as large as it is on monitor M }
+function TFormPositioner.PlacedOn(ALeft, ATop, M: Integer): TRect;
+begin
+  Result := Bounds(ALeft, ATop, ScaleByDpi(FFormWidth, FMonitors[M].Dpi), ScaleByDpi(FFormHeight, FMonitors[M].Dpi));
+end;
+
+{ ... in the centre of A }
+function TFormPositioner.CentredIn(const A: TRect; M: Integer): TRect;
+begin
+  Result := PlacedOn(0, 0, M);
+  OffsetRect(Result, A.Left + (A.Right - A.Left - Result.Right) div 2,
+    A.Top + (A.Bottom - A.Top - Result.Bottom) div 2);
+end;
+
+{ the monitor the miniature is drawn on }
+function TFormPositioner.CurrentMonitor: Integer;
+begin
+  if FDragging then Result := FTarget else Result := FShownOn;
+end;
+
 { where the form opens at run time, as the VCL places it: Left and Top (poDesigned,
   poDefaultSizeOnly); centred on the primary monitor (poScreenCenter, and the main form's
   poMainFormCenter / poOwnerFormCenter) or on the desktop (poDesktopCenter); Windows' default
   place at the primary work area's top left (poDefault, poDefaultPosOnly) - and where its
-  miniature stands: there, or for a form on no monitor the nearest place a drag may put it }
+  miniature stands: there, or for a form on no monitor the nearest place a drag may put it.
+  Its window has the designed size when it is made: the monitor that one lies on gives the DPI }
 procedure TFormPositioner.PlaceForm;
 var
-  I, P, L, T: Integer;
+  I, P: Integer;
   X: TRect;
 begin
   P := 0;
@@ -279,30 +326,28 @@ begin
     if FMonitors[I].Primary then P := I;
   case FPosition of
     poScreenCenter, poMainFormCenter, poOwnerFormCenter:
-      with FMonitors[P].Bounds do
       begin
-        L := Left + (Right - Left - FFormWidth) div 2;
-        T := Top + (Bottom - Top - FFormHeight) div 2;
+        FShownOn := P;
+        FFormRect := CentredIn(FMonitors[P].Bounds, P);
       end;
     poDesktopCenter:
       begin
-        L := GetSystemMetrics(SM_XVIRTUALSCREEN) + (GetSystemMetrics(SM_CXVIRTUALSCREEN) - FFormWidth) div 2;
-        T := GetSystemMetrics(SM_YVIRTUALSCREEN) + (GetSystemMetrics(SM_CYVIRTUALSCREEN) - FFormHeight) div 2;
+        FShownOn := MonitorOf(FArea);
+        FFormRect := CentredIn(FArea, FShownOn);
       end;
     poDefault, poDefaultPosOnly:
       begin
-        L := FMonitors[P].Work.Left;
-        T := FMonitors[P].Work.Top;
+        FShownOn := P;
+        FFormRect := PlacedOn(FMonitors[P].Work.Left, FMonitors[P].Work.Top, P);
       end;
   else
-    L := FLeft;
-    T := FTop;
+    FShownOn := MonitorOf(Bounds(FLeft, FTop, FFormWidth, FFormHeight));
+    FFormRect := PlacedOn(FLeft, FTop, FShownOn);
   end;
-  FFormRect := Rect(L, T, L + FFormWidth, T + FFormHeight);
   FOffScreen := True;
   for I := 0 to High(FMonitors) do
     if IntersectRect(X, FFormRect, FMonitors[I].Bounds) then FOffScreen := False;
-  if FOffScreen then FShown := KeepOn(FFormRect, MonitorOf(FFormRect)) else FShown := FFormRect;
+  if FOffScreen then FShown := KeepOn(FFormRect, FShownOn) else FShown := FFormRect;
 end;
 
 procedure TFormPositioner.SetForm(ALeft, ATop, AWidth, AHeight: Integer; APosition: TPosition;
@@ -343,7 +388,7 @@ begin
     H := (2 * S + 1) div 3;
     Exit;
   end;
-  B := FMonitors[MonitorOf(FShown)].Bounds;
+  B := FMonitors[FShownOn].Bounds;
   AW := Max(B.Right - B.Left, 1);
   AH := Max(B.Bottom - B.Top, 1);
   Area := S * ((2 * S + 1) div 3);
@@ -480,8 +525,8 @@ end;
   on the monitor it lies on }
 function TFormPositioner.Miniature: TRect;
 begin
-  if FDragging then Result := ToMonitorView(MonitorOf(FDragRect), FDragRect)
-  else Result := ToMonitorView(MonitorOf(FShown), FShown);
+  if FDragging then Result := FDragRect else Result := FShown;
+  Result := ToMonitorView(CurrentMonitor, Result);
   if Result.Right - Result.Left < 5 then Result.Right := Result.Left + 5;
   if Result.Bottom - Result.Top < 4 then Result.Bottom := Result.Top + 4;
 end;
@@ -595,7 +640,6 @@ end;
 procedure TFormPositioner.PaintCollapsed(DC: HDC);
 var
   Scr, Neck, Foot, Inner, F, B: TRect;
-  M: Integer;
   TitleBack, TitleFore, Edge: TColor;
 begin
   Edge := UIBlend(clWindowText, clBtnShadow, 70);
@@ -609,8 +653,7 @@ begin
   begin
     Inner := Scr;
     InflateRect(Inner, -1, -1);
-    M := MonitorOf(FShown);
-    B := FMonitors[M].Bounds;
+    B := FMonitors[FShownOn].Bounds;
     F.Left := Inner.Left + MulDiv(FShown.Left - B.Left, Inner.Right - Inner.Left, Max(B.Right - B.Left, 1));
     F.Top := Inner.Top + MulDiv(FShown.Top - B.Top, Inner.Bottom - Inner.Top, Max(B.Bottom - B.Top, 1));
     F.Right := Inner.Left + MulDiv(FShown.Right - B.Left, Inner.Right - Inner.Left, Max(B.Right - B.Left, 1));
@@ -672,7 +715,8 @@ begin
       frame - dotted for a form on no monitor, shown where a drag would put it }
     F := Miniature;
     UITitleColors(TitleBack, TitleFore, True);
-    Cap := MulDiv(GetSystemMetrics(SM_CYCAPTION), FInner.Bottom - FInner.Top, FArea.Bottom - FArea.Top);
+    Cap := MulDiv(ScaleByDpi(GetSystemMetrics(SM_CYCAPTION), FMonitors[CurrentMonitor].Dpi),
+      FInner.Bottom - FInner.Top, FArea.Bottom - FArea.Top);
     Cap := Max(2, Min(Cap, (F.Bottom - F.Top) div 3));
     UIFill(DC, F, FFormColor);
     UIFill(DC, Rect(F.Left, F.Top, F.Right, F.Top + Cap), TitleBack);
@@ -694,9 +738,8 @@ begin
     begin
       UIHLine(DC, 1, R.Right - 1, Bottom - 1, clBtnShadow);
       M := Rect(Pad, Bottom, R.Right - Pad, R.Bottom - 1);
-      if FDragging then Cur := FTarget
-      else if FOffScreen then Cur := -1           // on none: the miniature only stands nearest
-      else Cur := MonitorOf(FShown);
+      if FOffScreen and not FDragging then Cur := -1    // on none: the miniature only stands nearest
+      else Cur := CurrentMonitor;
       if (Length(FMonitors) > 1) and (Cur >= 0) and (FMonitors[Cur].Number > 0) then
       begin
         Wk := M;
@@ -717,6 +760,7 @@ procedure TFormPositioner.MouseDown(Button: TMouseButton; Shift: TShiftState; X,
 var
   M: Integer;
   P: TPoint;
+  R: TRect;
 begin
   inherited MouseDown(Button, Shift, X, Y);
   if Button <> mbLeft then Exit;
@@ -733,9 +777,10 @@ begin
   begin
     M := MonitorAt(X, Y);
     if FWasExpanded and (M >= 0) and not OnMiniature(X, Y) then
-      with FMonitors[M].Bounds do
-        MoveForm(Max(Left, Left + (Right - Left - FFormWidth) div 2),
-          Max(Top, Top + (Bottom - Top - FFormHeight) div 2), False);
+    begin
+      R := KeepOn(CentredIn(FMonitors[M].Bounds, M), M);
+      MoveForm(R.Left, R.Top, False);
+    end;
     Exit;
   end;
   FWasExpanded := FExpanded;
@@ -745,9 +790,10 @@ begin
     FDragging := False;
     FPressAt := Point(X, Y);
     P := ToScreen(X, Y);
-    FGrab := Point(P.X - FShown.Left, P.Y - FShown.Top);
+    FTarget := FShownOn;
+    FGrab := Point(MulDiv(P.X - FShown.Left, USER_DEFAULT_SCREEN_DPI, FMonitors[FTarget].Dpi),
+      MulDiv(P.Y - FShown.Top, USER_DEFAULT_SCREEN_DPI, FMonitors[FTarget].Dpi));
     FDragRect := FShown;
-    FTarget := MonitorOf(FShown);
   end
   else
     Expanded := True;
@@ -759,31 +805,32 @@ end;
 procedure TFormPositioner.DragTo(X, Y: Integer);
 var
   P: TPoint;
-  M, L, T, Reach, CX, CY: Integer;
-  A: TRect;
+  M, L, T, W, H, Reach: Integer;
+  A, C: TRect;
 begin
   P := ToScreen(X, Y);
   M := MonitorNear(P);
   A := FMonitors[M].Bounds;
-  L := P.X - FGrab.X;
-  T := P.Y - FGrab.Y;
+  C := CentredIn(A, M);
+  W := C.Right - C.Left;
+  H := C.Bottom - C.Top;
+  L := P.X - ScaleByDpi(FGrab.X, FMonitors[M].Dpi);
+  T := P.Y - ScaleByDpi(FGrab.Y, FMonitors[M].Dpi);
   if FSnap then Reach := MulDiv(SnapReach, FArea.Right - FArea.Left, Max(FInner.Right - FInner.Left, 1))
   else Reach := -1;
-  CX := A.Left + (A.Right - A.Left - FFormWidth) div 2;
-  FSnapX := Abs(L - CX) <= Reach;
-  if FSnapX then L := CX
+  FSnapX := Abs(L - C.Left) <= Reach;
+  if FSnapX then L := C.Left
   else if Abs(L - A.Left) <= Reach then L := A.Left
-  else if Abs(L + FFormWidth - A.Right) <= Reach then L := A.Right - FFormWidth;
+  else if Abs(L + W - A.Right) <= Reach then L := A.Right - W;
   if FSnap then Reach := MulDiv(SnapReach, FArea.Bottom - FArea.Top, Max(FInner.Bottom - FInner.Top, 1))
   else Reach := -1;
-  CY := A.Top + (A.Bottom - A.Top - FFormHeight) div 2;
-  FSnapY := Abs(T - CY) <= Reach;
-  if FSnapY then T := CY
+  FSnapY := Abs(T - C.Top) <= Reach;
+  if FSnapY then T := C.Top
   else if Abs(T - A.Top) <= Reach then T := A.Top
-  else if Abs(T + FFormHeight - A.Bottom) <= Reach then T := A.Bottom - FFormHeight;
-  FDragRect := KeepOn(Rect(L, T, L + FFormWidth, T + FFormHeight), M);
-  FSnapX := FSnapX and (FDragRect.Left = CX);
-  FSnapY := FSnapY and (FDragRect.Top = CY);
+  else if Abs(T + H - A.Bottom) <= Reach then T := A.Bottom - H;
+  FDragRect := KeepOn(Bounds(L, T, W, H), M);
+  FSnapX := FSnapX and (FDragRect.Left = C.Left);
+  FSnapY := FSnapY and (FDragRect.Top = C.Top);
   FTarget := M;
   Invalidate;
 end;

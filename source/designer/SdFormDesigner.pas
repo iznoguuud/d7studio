@@ -23,7 +23,7 @@ interface
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, ExtCtrls, Menus,
   Clipbrd, TypInfo, IniFiles, DesignIntf, DesignEditors, DesignMenus, Proxies,
-  SdUI, SdDesignHost, SdFormPositioner, SdZoom, SdHash;
+  ShellScaling, SdUI, SdDesignHost, SdFormPositioner, SdZoom, SdHash;
 
 const
   CM_SD_UPDATEHELPERS = WM_USER + 301;
@@ -116,6 +116,7 @@ type
     ShowPositioner: Boolean;          // Show form positioner
     AndroidForms: Boolean;            // the forms shown are an Android program's: no form positioner (not an option)
     PositionerSnap: Boolean;          // the positioner snaps a dragged form to edges and centre lines
+    DpiContext: DPI_AWARENESS_CONTEXT; // the DPI awareness of the program the forms shown belong to (not an option)
     NoParentBackground: Boolean;      // a component added to a form gets ParentBackground False
     ShowPaletteBar: Boolean;          // Show palette bar: the design view's bar of a category's components
     PaletteCategories: Integer;       // Categories shown as: its categories as a drop-down list (0) or as tabs (1, the
@@ -1370,6 +1371,7 @@ begin
   ShowNonVisual := True;
   ShowPositioner := True;
   PositionerSnap := True;
+  DpiContext := DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2;
   NoParentBackground := True;
   ShowPaletteBar := True;
   PaletteCategories := 1;
@@ -6194,6 +6196,7 @@ begin
     FPositioner.Parent := FSurface.Parent;
   end;
   FPositioner.Snap := DesignEnv.PositionerSnap;
+  FPositioner.DpiContext := DesignEnv.DpiContext;
   { the designed position (TSdDesignForm's Left and Top), not the window's place on the stage }
   FPositioner.SetForm(FForm.Left, FForm.Top, FForm.Width, FForm.Height, FForm.Position, FForm.Color);
   PlacePositioner;

@@ -187,7 +187,7 @@ To place a form with the form positioner:
 2. Drag the form to where it should open. It snaps to the monitor's edges and centre unless *Positioner snap lines* is off.
 3. Or double-click a monitor to centre the form there.
 
-The positioner follows the form's *Position* property, and its status line says where the form opens: a place, *Screen center*, *Windows default* ... Dragging the form sets *Left* and *Top*; a form snapped to the centre of the primary monitor gets *Position* poScreenCenter. The form always stays whole on a monitor. It is shown for forms only, not for data modules and frames. Turn it off with *Show form positioner* on the Designer page of Environment Options.
+The positioner follows the form's *Position* property, and its status line says where the form opens: a place, *Screen center*, *Windows default* ... Dragging the form sets *Left* and *Top*; a form snapped to the centre of the primary monitor gets *Position* poScreenCenter. The form always stays whole on a monitor. The monitors and the form have the sizes the program sees, by *DPI awareness* on the Application page of Project Options: a program that follows the scale of each monitor opens its form larger on one at 150 %. It is shown for forms only, not for data modules and frames. Turn it off with *Show form positioner* on the Designer page of Environment Options.
 
 @topic object_inspector
 @title Object Inspector

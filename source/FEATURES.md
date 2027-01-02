@@ -553,7 +553,8 @@ Delphi 7 has none of them.
   designer wrote for them. Delphi 7 has only _Undelete_.
 - **The form positioner** (_Environment Options ▸ Designer ▸ Show form positioner_): a button at
   the lower right of the design area shows your monitors in miniature and where the form will
-  open. Drag the form there to place it; a double click on a monitor centres it there.
+  open. Drag the form there to place it; a double click on a monitor centres it there. The monitors
+  and the form have the sizes your program sees, at each monitor's scale.
 - **New controls paint their own background** (_Environment Options ▸ Designer ▸ New controls:
   ParentBackground off_, on): a panel, group box, radio group or any control with _ParentBackground_
   that you add to a form gets it set to False, so under themes its _Color_ shows instead of the

@@ -2433,6 +2433,7 @@ type
     procedure SetProjectSourceOf(P: TSdProject; const Source: string);
     procedure RefreshProjectTree;
     procedure ConfigureCodeInsight;
+    procedure UpdateFormsProgram(P: TSdProject);
     procedure UpdatePaletteFilter(P: TSdProject);
     procedure GetComponentClasses(Classes, Pages: TStrings);
     procedure LoadImportInfo(ActiveX: Boolean; var Info: TImportTLBInfo; Pages, Added: TStrings);
@@ -2475,7 +2476,7 @@ uses
   SdPrintDlg, SdPasLex, SdDfmText, SdWatchEditDlg, TypInfo, FileCtrl, CommCtrl, PropertyCategories,
   SdFormatter, SdFormatterOptions, ToolsAPI, SdOtaModules, SdOtaServices,
   SdOtaDesktop, SdOtaCodeInsight, SdOtaStudio, SdOtaEditWindow, SdDesignMenus, SdHints, Dialogs, SdUpdateDlg,
-  SdImportDlg, SdRichDoc, SdHelp, SdDbgRemote, SdRemoteDeploy, SdBuildConfigs, SdEditorThemes, SdDiag;
+  SdImportDlg, SdRichDoc, SdHelp, SdDbgRemote, SdRemoteDeploy, SdBuildConfigs, SdEditorThemes, SdDiag, ShellScaling;
 
 {$R *.dfm}
 
@@ -16065,25 +16066,47 @@ begin
   { completion's names of the units on the paths: read while the IDE is idle, before the first list wants them }
   if Changed and (P <> nil) then
     SweepUnitIndex(P.FileName);
+  UpdateFormsProgram(P);
   UpdatePaletteFilter(P);
 end;
 
+{ what the form positioner knows of the program of the forms, project P's (the page shown's; nil: none, as a new
+  project): none for an Android program's (a window's place on Windows' screen), and the monitors as Windows gives
+  them to a program of its DPI awareness }
+procedure TAppBuilder.UpdateFormsProgram(P: TSdProject);
+const
+  DpiContexts: array[TSdDpiAwareness] of DPI_AWARENESS_CONTEXT = (DPI_AWARENESS_CONTEXT_UNAWARE,
+    DPI_AWARENESS_CONTEXT_SYSTEM_AWARE, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE,
+    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+var
+  Android: Boolean;
+  Dpi: TSdDpiAwareness;
+  I: Integer;
+begin
+  Android := IsAndroid(P);
+  Dpi := daPerMonitorV2;
+  if P <> nil then
+    Dpi := P.DpiAwareness;
+  if (Android = DesignEnv.AndroidForms) and (DpiContexts[Dpi] = DesignEnv.DpiContext) then
+    Exit;
+  DesignEnv.AndroidForms := Android;
+  DesignEnv.DpiContext := DpiContexts[Dpi];
+  for I := 0 to FPages.Count - 1 do
+    if Pages[I].Designer <> nil then
+      Pages[I].Designer.UpdateHelpers;
+end;
+
 { the palette of the forms of project P (the page shown's): an Android program's offers only the components its
-  runtime has, and its forms show no form positioner (a window's place on Windows' screen) }
+  runtime has }
 procedure TAppBuilder.UpdatePaletteFilter(P: TSdProject);
 var
   Android, Changed: Boolean;
   L, B: TStringList;
-  I: Integer;
 begin
   Android := IsAndroid(P);
   if Android = FPaletteAndroid then
     Exit;
   FPaletteAndroid := Android;
-  DesignEnv.AndroidForms := Android;
-  for I := 0 to FPages.Count - 1 do
-    if Pages[I].Designer <> nil then
-      Pages[I].Designer.UpdateHelpers;
   if Android then
   begin
     L := TStringList.Create;
